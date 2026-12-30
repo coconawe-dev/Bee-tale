@@ -1,8 +1,8 @@
 // Bee-tale 공용 설정·데이터 — DOM 없이 Node 테스트에서도 import 가능한 순수 모듈.
 
-export const VERSION = 1;
+export const VERSION = 2;
 export const SAVE_KEY = 'beetale_save_v1';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export const VW = 320;
 export const VH = 240;
@@ -18,6 +18,51 @@ export const INTRO_SPEED = 1.6;
 
 // 플레이어 레벨 능력치
 export const statsForLv = (lv) => ({ maxHp: 20 + 5 * lv, atk: 4 + lv });
+
+// ── 플레이어 자신의 캐릭터 5종 (인간/아이 주인공 타입) ─────────────────────
+// 몹(Bee·프록·간고등어·대방어)이 아니라 플레이어가 고르는 오리지널 주인공들.
+// 각자 외형(머리·옷·액세서리) · 하트 색 · 고유 능력치 · 설명이 다르다. 기본값 = '노란 니트 아이'.
+export const CHARACTER_KEY = 'beetale_char_v1';
+export const CHARACTERS = [
+  {
+    id: 'knit', name: '노란 니트 아이', short: '니트 아이', tag: '균형형', heart: '#ff2a3a', heartOutline: '#7a0f1a',
+    desc: '포근한 노란 니트 모자를 쓴 주인공. 모든 능력치가 고른 기본 밸런스!',
+    stats: 'HP·ATK·DEF·속도 기본',
+    mods: { hp: 0, atk: 0, def: 0, speed: 1.0, invuln: 1.0, heal: 1.0 },
+  },
+  {
+    id: 'knight', name: '용기 기사', short: '용기 기사', tag: '공격형', heart: '#ff8a2a', heartOutline: '#7a3a06',
+    desc: '붉은 망토와 은빛 투구의 기사. 한 방이 묵직하지만 방어는 살짝 약해요.',
+    stats: 'ATK +2 · DEF -1',
+    mods: { hp: 0, atk: 2, def: -1, speed: 1.0, invuln: 1.0, heal: 1.0 },
+  },
+  {
+    id: 'mage', name: '하늘 마법사', short: '하늘 마법사', tag: '민첩형', heart: '#5ad8ff', heartOutline: '#1a6a9a',
+    desc: '파란 모자와 망토의 마법사. 빠르게 날아다니고 피격 후 무적 시간이 길어요.',
+    stats: '속도 ×1.15 · 무적 1.3초 · HP -4',
+    mods: { hp: -4, atk: 0, def: 0, speed: 1.15, invuln: 1.3, heal: 1.0 },
+  },
+  {
+    id: 'archer', name: '숲속 궁수', short: '숲속 궁수', tag: '생존형', heart: '#5bd66a', heartOutline: '#1e6a2a',
+    desc: '초록 후드와 스카프의 궁수. 회복 아이템이 1.5배로 효율이 좋고 방어도 단단해요.',
+    stats: '회복 ×1.5 · DEF +1',
+    mods: { hp: 0, atk: 0, def: 1, speed: 1.0, invuln: 1.0, heal: 1.5 },
+  },
+  {
+    id: 'star', name: '별빛 탐험가', short: '별빛 탐험가', tag: '탱커형', heart: '#b07aff', heartOutline: '#4a2a8a',
+    desc: '보라 조끼와 고글의 탐험가. 최대 HP가 높지만 걸음은 살짝 느려요.',
+    stats: 'MAX HP +10 · 이동 ×0.90',
+    mods: { hp: 10, atk: 0, def: 0, speed: 0.9, invuln: 1.0, heal: 1.0 },
+  },
+];
+export const CHARACTER_IDS = CHARACTERS.map((c) => c.id);
+export function charFor(id) { return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0]; }
+export function charIndexOf(id) { const i = CHARACTER_IDS.indexOf(charFor(id).id); return i < 0 ? 0 : i; }
+export function statsForChar(charId, lv) {
+  const c = charFor(charId);
+  const base = statsForLv(lv);
+  return { maxHp: Math.max(8, base.maxHp + c.mods.hp), atk: Math.max(1, base.atk + c.mods.atk), def: c.mods.def };
+}
 
 // 누적 EXP → LV (index 0 = LV1)
 export const EXP_TABLE = [0, 10, 30, 70, 130, 220, 350, 550, 800, 1100];
@@ -36,10 +81,10 @@ export function expProgress(exp, lv) {
 
 // 아이템
 export const ITEMS = {
-  honeybread: { id: 'honeybread', name: '꿀빵', heal: 8, price: 12, desc: '따끈따끈한 꿀빵. HP를 8 회복해요.' },
-  royaljelly: { id: 'royaljelly', name: '로열젤리', heal: 20, price: 32, desc: '영양 가득 로열젤리. HP를 20 회복해요.' },
-  honeybrew: { id: 'honeybrew', name: '벌꿀 약병', heal: 40, price: 58, desc: '진한 벌꿀 약. HP를 40 회복해요.' },
-  goldhoney: { id: 'goldhoney', name: '황금꿀', heal: 9999, price: 120, desc: '전설의 황금꿀. HP를 모두 회복해요.' },
+  honeybread: { id: 'honeybread', name: '따뜻한 빵', heal: 8, price: 12, desc: '따끈따끈한 빵. HP를 8 회복해요.' },
+  royaljelly: { id: 'royaljelly', name: '회복 약초', heal: 20, price: 32, desc: '영양 가득 회복 약초. HP를 20 회복해요.' },
+  honeybrew: { id: 'honeybrew', name: '빛나는 영약', heal: 40, price: 58, desc: '진한 빛의 영약. HP를 40 회복해요.' },
+  goldhoney: { id: 'goldhoney', name: '전설의 만병초', heal: 9999, price: 120, desc: '전설의 만병초. HP를 모두 회복해요.' },
 };
 export const ITEM_IDS = Object.keys(ITEMS);
 export const SHOP_STOCK = ['honeybread', 'royaljelly', 'honeybrew', 'goldhoney'];
@@ -274,9 +319,137 @@ export const ENEMIES = {
       { id: 'fish_missile', dur: 9.5, box: { w: 210, h: 104 } },
     ],
   },
+  // ══ 도전 단계 (EXTRA) — 본편 엔딩 클리어 후 해금되는 3단계 보스 러시 ══
+  // 1단계: 여왕 Bee — 지우 님 손그림(IMG_0493) 반영: 오른쪽 옆모습 · 3개 뾰족한 황금 왕관 ·
+  // 동그란 방울 더듬이 2개 · 이마 보석 · \ / 눈썹 + V자 미소 · 왼쪽 뒤쪽의 묵직한 어두운 꼬리독침 ·
+  // 겹친 둥근 날개 · 세로 줄무늬 몸통 · 다리 6개
+  queen_bee: {
+    id: 'queen_bee', name: '여왕 Bee', short: '여왕 Bee', sprite: 'queen_bee',
+    hp: 130, atk: 4, def: 1, exp: 120, gold: 100, boss: true, cycle: true, extra: 1, bgm: 'extra_boss',
+    spareFlags: ['crown', 'honey'],
+    intro: '* 여왕 Bee: "건방진 인간… 감히 내 벌레 왕국 앞에 서다니. 내 왕관 앞에 무릎을 꿇어라!"',
+    introLines: [
+      '* 여왕 Bee: "건방진 인간… 감히 내 벌레 왕국 앞에 서다니. 내 왕관 앞에 무릎을 꿇어라!"',
+      '* 여왕 Bee가 황금 왕관을 번쩍이며 겹겹이 날개를 펼칩니다!',
+    ],
+    flavor: [
+      '* 여왕 Bee: "흥, 내 황금 왕관이 눈부시지?"',
+      '* 여왕 Bee가 묵직한 꼬리 독침으로 바닥을 톡톡 긁고 있어요.',
+      '* 왕관의 보석이 촛불처럼 반짝여요.',
+      '* 여왕 Bee: "네가 그 소문의 인간이구나."',
+    ],
+    turnMsg: '* 여왕 Bee가 황금 왕관을 흔들며 로열 독침을 퍼붓습니다!',
+    talk: ['흥, 건방지게…', '내 왕관을 올려다보거라.', '독침 맛을 보여 주마!', '아직도 버티다니…'],
+    acts: [
+      { id: 'crown', name: '왕관 칭찬하기', flag: 'crown', desc: '"왕관이 정말 눈부셔요, 여왕님!"',
+        text: ['* "여왕님의 황금 왕관, 정말 눈부시고 위엄 있어요!"', '* 여왕 Bee: "흥… 당연하지. 내 왕관은 벌레 왕국 제일이란다." (콧대가 살짝 올라갔어요)'] },
+      { id: 'honey', name: '꿀 바치기', flag: 'honey', desc: '품에서 달콤한 꿀 한 조각을 바칩니다.',
+        text: ['* 품에서 꿀 한 조각을 꺼내 정중히 바쳤어요.', '* 여왕 Bee: "…음? 이 향기는… 로열급 꿀이잖아!" (더듬이가 살랑살랑 움직여요)'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
+        text: ['* 여왕 Bee — ATK 4 / DEF 1', '* 도전 1단계 보스. 왕관 칭찬과 꿀 바치기로 마음을 열 수도, 격파할 수도 있어요.'] },
+    ],
+    spareHint: '왕관 칭찬 + 꿀 바치기로 마음을 열어요',
+    spareText: ['* 여왕 Bee: "…흥. 보는 눈이 있구나. 이번 한 번만 통과시켜 주마."', '* 호의의 선물로 G +50 를 받았어요.'],
+    killText: ['* 여왕 Bee가 쓰러지며 황금 왕관이 데굴데굴 굴렀어요… "…훌륭한 도전이었어…"'],
+    patterns: [
+      { id: 'queen_cross', dur: 9.0, box: { w: 210, h: 104 } },
+      { id: 'queen_ring', dur: 9.0, box: { w: 210, h: 104 } },
+      { id: 'queen_slam', dur: 9.0, box: { w: 210, h: 104 } },
+      { id: 'queen_beam', dur: 9.5, box: { w: 216, h: 104 } },
+      { id: 'queen_fan', dur: 9.0, box: { w: 210, h: 104 } },
+    ],
+  },
+
+  // 2단계: BEE game의 신 — 지우 님 손그림(IMG_0494) 반영: 새빨간 강조 얼굴 · 굵은 검은 \ / 눈썹과
+  // 날카로운 V자 미소 · 기울어져 떠 있는 천사 링(헤일로) + 작은 왕관/뿔 · 격렬히 뿜어져 나오는
+  // 다중 날개·불꽃/에너지 가시 오라 · 뒤쪽으로 방사형으로 뻗는 꼬리/독침 광선
+  bee_god: {
+    id: 'bee_god', name: 'BEE game의 신', short: 'BEE game의 신', sprite: 'bee_god',
+    hp: 190, atk: 5, def: 2, exp: 200, gold: 160, boss: true, cycle: true, extra: 2, bgm: 'extra_boss',
+    spareFlags: ['pray', 'awe'],
+    intro: '* BEE game의 신: "잘 왔다, 도전자여. …하지만 나는 BEE game의 신. 내 심판은 자비롭지 않다."',
+    introLines: [
+      '* BEE game의 신: "잘 왔다, 도전자여. …하지만 나는 BEE game의 신. 내 심판은 자비롭지 않다."',
+      '* 새빨간 얼굴이 번쩍이며, 사방으로 날개와 심판의 광선이 터져 나옵니다!',
+    ],
+    flavor: [
+      '* BEE game의 신의 새빨간 얼굴이 이글거립니다.',
+      '* 머리 위의 헤일로가 천천히 기울며 회전해요.',
+      '* BEE game의 신: "게임의 규칙은 내가 정한다."',
+      '* 등 뒤의 광선들이 파직파직 튀고 있어요.',
+    ],
+    turnMsg: '* BEE game의 신이 회전하는 헤일로에서 심판의 빛을 쏟아 냅니다!',
+    talk: ['게임의 규칙은 내가 정한다.', '겨우 여기까지인가, 도전자여.', '내 빨간 얼굴이 무섭지 않나?', '…흥미로운 아이로군.'],
+    acts: [
+      { id: 'pray', name: '기도하기', flag: 'pray', desc: '두 손을 모아 게임의 신께 기도해요.',
+        text: ['* 두 손을 모아 정성껏 기도했어요.', '* BEE game의 신: "…기도라. 오랜만에 들어 보는군. 헤일로가 잠시 고요해졌어요."'] },
+      { id: 'awe', name: '경외 보여주기', flag: 'awe', desc: '"정말 대단한 게임의 신이에요!"',
+        text: ['* "이 게임의 세계, 정말 대단해요. 신이 만든 게임답네요!"', '* BEE game의 신: "…후후. 그렇지? 내 게임은 최고다." (붉은 얼굴이 살짝 부드러워졌어요)'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.', text: ['* BEE game의 신 — ATK 5 / DEF 2', '* 도전 2단계 보스. 기도와 경외로 마음을 열 수도, 격파할 수도 있어요.'] },
+    ],
+    spareHint: '기도 + 경외를 보여 주세요',
+    spareText: ['* BEE game의 신: "…훌륭하다. 네 용기를 인정하지. 게임의 신이 네 이름을 기억하마."', '* 호의의 선물로 G +80 를 받았어요.'],
+    killText: ['* BEE game의 신의 붉은 얼굴이 서서히 깜빡이다 꺼졌어요… "…이 게임… 정말… 재밌었…다…"'],
+    patterns: [
+      { id: 'god_beam', dur: 9.0, box: { w: 212, h: 104 } },
+      { id: 'god_halo', dur: 9.0, box: { w: 212, h: 104 } },
+      { id: 'god_storm', dur: 9.0, box: { w: 212, h: 104 } },
+      { id: 'god_sting', dur: 9.0, box: { w: 212, h: 104 } },
+      { id: 'god_homing', dur: 9.5, box: { w: 212, h: 104 } },
+    ],
+  },
+
+  // 3단계: 인피니티 + Bee — 지우 님 손그림(IMG_0495) 반영: 정면 대칭 · 거대한 검은 쌍뿔/블레이드 ·
+  // 이마 아래향 다이아몬드 문양 · 쌍뿔 뒤 작은 왕관과 방울 더듬이 2개 · 둥근 타원 몸통 ·
+  // 좌우 대칭 관절 다리 6개 · 둥근 날개 4장 · 소용돌이/무한 에너지 날개 오라 · 거대한 수직 독침
+  infinity_bee: {
+    id: 'infinity_bee', name: '인피니티 + Bee', short: '인피니티 + Bee', sprite: 'infinity_bee',
+    hp: 250, atk: 6, def: 3, exp: 300, gold: 250, boss: true, cycle: true, extra: 3, bgm: 'infinity',
+    spareFlags: ['talk', 'infinity'],
+    intro: '* 인피니티 + Bee: "∞ …무한히, 영원히, 끝없이. 네 도전은 여기서 끝이다."',
+    introLines: [
+      '* 인피니티 + Bee: "∞ …무한히, 영원히, 끝없이. 네 도전은 여기서 끝이다."',
+      '* 거대한 쌍뿔과 검은 독침이 무한의 날개 오라를 두르고 내려옵니다!',
+    ],
+    flavor: [
+      '* 인피니티 + Bee: "∞ 무한은 끝이 없다."',
+      '* 쌍뿔 사이로 보랏빛 에너지가 일렁입니다.',
+      '* 거대한 독침이 수직으로 천천히 내려와 있어요.',
+      '* 등 뒤로 ∞ 모양의 날개 오라가 소용돌이쳐요.',
+    ],
+    turnMsg: '* 인피니티 + Bee가 무한의 날개 오라를 활짝 펼칩니다!',
+    talk: ['∞ 무한은 끝이 없다.', '여기까지 오다니… 재미있군.', '쌍뿔이 울부짖는다.', '…영원히, 계속하자꾸나.'],
+    acts: [
+      { id: 'talk', name: '대화하기', flag: 'talk', desc: '"당신의 무한함이 정말 아름다워요."',
+        text: ['* "무한이 아름답다고 생각해요. 당신의 오라는 별처럼 빛나요."', '* 인피니티 + Bee: "∞ …아름답다라. 그런 말은 오랜만에 듣는군."'] },
+      { id: 'infinity', name: '∞ 그리기', flag: 'infinity', desc: '공중에 ∞ 모양을 그려 보여요.',
+        text: ['* 손가락으로 하늘에 ∞ 모양을 그렸어요.', '* 인피니티 + Bee: "∞… 내 문양과 같군. 너도 무한을 이해하는구나." (쌍뿔이 부드럽게 빛나요)'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.', text: ['* 인피니티 + Bee — ATK 6 / DEF 3', '* 도전 3단계 최종 보스. 대화와 ∞ 그리기로 마음을 열 수도, 격파할 수도 있어요.'] },
+    ],
+    spareHint: '대화 + ∞ 그리기로 마음을 열어요',
+    spareText: ['* 인피니티 + Bee: "∞ …무한의 끝에 네가 서 있구나. 이 게임의 진짜 주인은… 너였어."', '* 호의의 선물로 G +125 를 받았어요.'],
+    killText: ['* 인피니티 + Bee의 거대한 쌍뿔이 스르르 빛으로 흩어졌어요… "∞…수고했다… 도전자여…"'],
+    patterns: [
+      { id: 'inf_figure8', dur: 9.5, box: { w: 216, h: 104 } },
+      { id: 'inf_lightning', dur: 9.0, box: { w: 216, h: 104 } },
+      { id: 'inf_spiral', dur: 9.5, box: { w: 216, h: 104 } },
+      { id: 'inf_grand', dur: 9.0, box: { w: 216, h: 104 } },
+      { id: 'inf_swarm', dur: 9.0, box: { w: 216, h: 104 } },
+      { id: 'inf_bigbang', dur: 9.5, box: { w: 216, h: 104 } },
+    ],
+  },
 };
 export const ENEMY_IDS = Object.keys(ENEMIES);
 export const MOB1_IDS = ['frog', 'fly', 'icegoblin', 'firegoblin'];
+
+// 도전 단계 (EXTRA) 3단계 — 본편 엔딩을 클리어하면 1단계부터 차례로 해금된다.
+export const EXTRA_STAGES = [
+  { stage: 1, enemyId: 'queen_bee', name: '여왕 Bee', title: '1단계 · 여왕 Bee', sub: '황금 왕관의 로열 독침', flag: 'extra1_cleared', color: '#ffd24a' },
+  { stage: 2, enemyId: 'bee_god', name: 'BEE game의 신', title: '2단계 · BEE game의 신', sub: '새빨간 심판의 헤일로', flag: 'extra2_cleared', color: '#ff6a5a' },
+  { stage: 3, enemyId: 'infinity_bee', name: '인피니티 + Bee', title: '3단계 · 인피니티 + Bee', sub: '∞ 무한의 쌍뿔과 독침', flag: 'extra3_cleared', color: '#c09aff' },
+];
+export const EXTRA_UNLOCK_FLAG = 'extra_unlocked';
+export const EXTRA_CHAMPION_FLAG = 'extra_champion';
 
 // 구역별 랜덤 조우 풀 (가중치)
 export const ZONE_ENCOUNTERS = {

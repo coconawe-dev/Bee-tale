@@ -3,7 +3,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=1`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=2`;
 const OUT = '/workspace/render-local/beetale-story';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -111,8 +111,13 @@ const pa = A.page;
 await pa.mouse.click(4, 4); await sleep(300);
 const audio1 = await pa.evaluate(() => { const a = __beetale.audio; return { state: a.ctx && a.ctx.state, playing: a.playingTrack, ch: a.channels.length }; });
 check(audio1.state === 'running' && audio1.playing === 'title' && audio1.ch >= 2, `AudioContext 재개 + 타이틀 BGM (${audio1.state}, ${audio1.playing})`);
-const muted = await pa.evaluate(() => { __beetale.toggleMute(); const g = __beetale.audio.master.gain.value; __beetale.toggleMute(); return { g, after: __beetale.audio.master.gain.value }; });
-check(muted.g === 0 && muted.after > 0, '음소거 토글 → 게인 0 / 복귀');
+const muted = await pa.evaluate(async () => {
+  __beetale.toggleMute(); const m1 = __beetale.audio.muted;
+  await new Promise((r) => setTimeout(r, 200)); const g = __beetale.audio.master.gain.value;
+  __beetale.toggleMute(); const m2 = __beetale.audio.muted;
+  await new Promise((r) => setTimeout(r, 200)); return { m1, g, m2, after: __beetale.audio.master.gain.value };
+});
+check(muted.m1 === true && muted.g < 0.01 && muted.m2 === false && muted.after > 0.5, `음소거 토글 → 게인 0 / 복귀 (${muted.g.toFixed(3)} → ${muted.after.toFixed(2)})`);
 await A.newGame();
 check((await A.st()).mode === 'overworld' && (await A.st()).zone === 'flower_field', '새 게임 → 시작의 꽃밭');
 check(await pa.evaluate(() => __beetale.audio.playingTrack === 'overworld'), '오버월드 BGM 재생');
@@ -142,10 +147,10 @@ await A.skipDialogue();
 // 출입구를 걸어서 통과: 꽃밭 → 회랑 → 마을
 await pa.evaluate(() => { __beetale.encMeter.grace = 99999; __beetale.player.x = 296; __beetale.player.y = 120; });
 await pa.keyboard.down('ArrowRight'); await sleep(420); await pa.keyboard.up('ArrowRight'); await sleep(150);
-check((await A.st()).zone === 'honey_corridor', '걸어서 출구: 꽃밭 → 꿀빛 회랑');
+check((await A.st()).zone === 'honey_corridor', '걸어서 출구: 꽃밭 → 수정빛 회랑');
 await pa.evaluate(() => { __beetale.encMeter.grace = 99999; __beetale.player.x = 500; __beetale.player.y = 120; });
 await pa.keyboard.down('ArrowRight'); await sleep(520); await pa.keyboard.up('ArrowRight'); await sleep(150);
-check((await A.st()).zone === 'hive_village' && await pa.evaluate(() => __beetale.audio.playingTrack === 'village'), '걸어서 출구: 꿀빛 회랑 → 벌집 마을 (village BGM)');
+check((await A.st()).zone === 'hive_village' && await pa.evaluate(() => __beetale.audio.playingTrack === 'village'), '걸어서 출구: 수정빛 회랑 → 고요한 지하 마을 (village BGM)');
 await pa.evaluate(() => { __beetale.zoneBannerT = 0; });
 await pa.screenshot({ path: `${OUT}/A01-village.png` });
 
@@ -155,7 +160,7 @@ async function talkTo(t, npcId) {
   await sleep(70);
   await t.press('z', 150);
 }
-await talkTo(A, 'kongi'); check((await A.st()).dlg && (await A.st()).dlg.speaker === '꼬마벌 콩이', 'NPC 콩이 대화'); await A.skipDialogue();
+await talkTo(A, 'kongi'); check((await A.st()).dlg && (await A.st()).dlg.speaker === '꼬마 주민 콩이', 'NPC 콩이 대화'); await A.skipDialogue();
 await talkTo(A, 'wing');
 const wingTxt = await pa.evaluate(() => __beetale.dialogue.lines.join(' '));
 check(wingTxt.includes('불살') && wingTxt.includes('몰살'), 'NPC 날개: 불살/몰살 기록 설명'); await A.skipDialogue();
@@ -165,14 +170,14 @@ check(guardTxt.includes('대방어') && guardTxt.includes('뭘봐'), 'NPC 딱순
 await talkTo(A, 'monggeul');
 await pa.evaluate(() => { __beetale.state.hp = 4; });
 await A.skipDialogue(); await sleep(120);
-check(await pa.evaluate(() => __beetale.state.hp === __beetale.state.maxHp), '몽글 꿀탕 → HP 전체 회복');
+check(await pa.evaluate(() => __beetale.state.hp === __beetale.state.maxHp), '몽글 회복 샘 → HP 전체 회복');
 await pa.evaluate(() => { __beetale.state.gold = 60; });
 await talkTo(A, 'jangdol'); await A.skipDialogue(); await sleep(150);
-check((await A.st()).mode === 'shop', '장돌 → 꿀가게 상점');
+check((await A.st()).mode === 'shop', '장돌 → 잡화점 상점');
 await pa.screenshot({ path: `${OUT}/A02-shop.png` });
 await A.press('z', 140);
 const shopState = await pa.evaluate(() => ({ gold: __beetale.state.gold, items: __beetale.state.items }));
-check(shopState.gold === 48 && shopState.items.honeybread === 1, `꿀빵 구매 G 60 → ${shopState.gold}`);
+check(shopState.gold === 48 && shopState.items.honeybread === 1, `따뜻한 빵 구매 G 60 → ${shopState.gold}`);
 await A.press('x', 140);
 check((await A.st()).mode === 'overworld', '상점 X → 오버월드');
 // 저장 꽃 (루트도 함께 저장)
@@ -185,7 +190,7 @@ await A.skipDialogue();
 // 마을 → 바깥 회랑
 await pa.evaluate(() => { __beetale.encMeter.grace = 99999; __beetale.player.x = 360; __beetale.player.y = 120; });
 await pa.keyboard.down('ArrowRight'); await sleep(420); await pa.keyboard.up('ArrowRight'); await sleep(150);
-check((await A.st()).zone === 'vigilance_hall', '걸어서 출구: 벌집 마을 → 바깥 회랑');
+check((await A.st()).zone === 'vigilance_hall', '걸어서 출구: 고요한 지하 마을 → 바깥 회랑');
 await pa.evaluate(() => { __beetale.zoneBannerT = 0; __beetale.encMeter.grace = 99999; });
 await pa.screenshot({ path: `${OUT}/A03-vigilance.png` });
 await pa.evaluate(() => { const o = __beetale.zone.objects.find((o) => o.type === 'statue'); __beetale.player.x = o.x; __beetale.player.y = o.y + 16; __beetale.player.dir = 'up'; });

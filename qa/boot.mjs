@@ -1,8 +1,8 @@
-// Bee-tale 부트 QA — 오프닝 컷신 → 시작의 꽃밭 → NPC 대화 → 간고등어 튜토리얼 → 불살/몰살 분기 → 랜덤 조우/FIGHT/도망
+// Bee-tale 부트 QA — 오프닝 컷신 → 고대 유적의 정원 → NPC 대화 → 간고등어 튜토리얼 → 불살/몰살 분기 → 랜덤 조우/FIGHT/도망
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=1`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=2`;
 const OUT = '/workspace/render-local/beetale-qa';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -50,7 +50,7 @@ for (let i = 0; i < 30; i++) {
 }
 check(seenIdx.size === 5, `오프닝 5문장 순차 진행 (${[...seenIdx].join(',')})`);
 await sleep(200);
-check((await st()).mode === 'overworld' && (await st()).zone === 'flower_field', '오프닝 종료 → 아이가 눈을 뜨며 시작의 꽃밭 시작');
+check((await st()).mode === 'overworld' && (await st()).zone === 'flower_field', '오프닝 종료 → 아이가 눈을 뜨며 고대 유적의 정원 시작');
 const wake = await page.evaluate(() => __beetale.wakeT);
 check(wake > 0, `눈을 뜨는 연출(wakeT=${wake.toFixed(2)}) 동작`);
 await sleep(120);
@@ -68,7 +68,7 @@ check(x1 > x0 + 15, `오버월드 이동: x ${x0.toFixed(1)} → ${x1.toFixed(1)
 await page.evaluate(() => { const o = __beetale.zone.objects.find((o) => o.id === 'arom'); __beetale.player.x = o.x; __beetale.player.y = o.y + 16; __beetale.player.dir = 'up'; });
 await sleep(100);
 await press('z', 200);
-check((await st()).dlg && (await st()).dlg.speaker === '꽃벌 아롬', 'NPC 대화 시작 (꽃벌 아롬)');
+check((await st()).dlg && (await st()).dlg.speaker === '꽃지기 아롬', 'NPC 대화 시작 (꽃지기 아롬)');
 await page.screenshot({ path: `${OUT}/05-dialogue.png` });
 for (let i = 0; i < 20; i++) {
   if (!(await st()).dlg) break;
@@ -76,7 +76,7 @@ for (let i = 0; i < 20; i++) {
   await press('z', 70);
 }
 await sleep(200);
-check(await page.evaluate(() => (__beetale.state.items.honeybread || 0) === 2), '아롬에게서 꿀빵 2개 획득');
+check(await page.evaluate(() => (__beetale.state.items.honeybread || 0) === 2), '아롬에게서 따뜻한 빵 2개 획득');
 check(await page.evaluate(() => __beetale.state.flags.arom_gift === true), 'arom_gift 플래그');
 
 // 저장 꽃
@@ -133,11 +133,11 @@ for (let i = 0; i < 8; i++) { if (!(await st()).dlg) break; await page.evaluate(
 await sleep(150);
 await page.screenshot({ path: `${OUT}/11-hud-badge-pacifist.png` });
 
-// 동쪽 출구 → 꿀빛 회랑 (랜덤 조우)
+// 동쪽 출구 → 수정빛 회랑 (랜덤 조우)
 await page.evaluate(() => { __beetale.player.x = 296; __beetale.player.y = 120; __beetale.player.dir = 'right'; });
 await page.keyboard.down('ArrowRight'); await sleep(420); await page.keyboard.up('ArrowRight');
 await sleep(200);
-check((await st()).zone === 'honey_corridor', '동쪽 출구 → 꿀빛 회랑 전환');
+check((await st()).zone === 'honey_corridor', '동쪽 출구 → 수정빛 회랑 전환');
 await page.screenshot({ path: `${OUT}/12-corridor.png` });
 // * 타일을 걸어 랜덤 조우 (프록/날파리)
 await page.evaluate(() => { __beetale.encFx = null; __beetale.input.edges.length = 0; });
@@ -152,7 +152,7 @@ check(encountered, '인카운터 타일 걷기 → 랜덤 조우 "!" 연출 → 
 await page.waitForFunction(() => __beetale.mode === 'battle' && __beetale.battle && __beetale.battle.phase === 'msg', null, { timeout: 8000 }).catch(() => {});
 await sleep(250);
 const eid = (await st()).b && (await st()).b.enemyId;
-check(['frog', 'fly'].includes(eid), `꿀빛 회랑 조우 적 = 몹1 (${eid})`);
+check(['frog', 'fly'].includes(eid), `수정빛 회랑 조우 적 = 몹1 (${eid})`);
 await page.screenshot({ path: `${OUT}/13-mob1-battle.png` });
 const introMob = await page.evaluate(() => __beetale.battle.msgs[0]);
 check(/개굴개굴|위잉위잉/.test(introMob), `몹1 등장 대사 확인: "${introMob}"`);

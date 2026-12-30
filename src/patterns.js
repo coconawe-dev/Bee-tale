@@ -22,6 +22,14 @@ const ICE = ['#7fd6ff', '#e0f6ff'];
 const FIRE = ['#ff6a2a', '#ffd08a'];
 const FROG_C = ['#7fd66a', '#d6ffc0'];
 const BEAM = ['#fff07a', '#ffffff'];
+// ── 도전 단계 (EXTRA) 보스 팔레트 ─────────────────────────────
+const QUEEN_GOLD = ['#ffcf3a', '#fff3b0'];
+const QUEEN_ROSE = ['#ff7a9a', '#ffd6e0'];
+const GOD_RED = ['#ff3a3a', '#ffd0c0'];
+const GOD_GOLD = ['#ffd24a', '#fff6c8'];
+const INF_VIOLET = ['#9a6aff', '#e6d6ff'];
+const INF_CYAN = ['#5ad8ff', '#d8f6ff'];
+const INF_GOLD = ['#ffd24a', '#fff2b0'];
 
 export const NON_HAZARD = new Set(['warn', 'warnRing', 'warnBar', 'warnTarget', 'warnLine', 'fx']);
 
@@ -61,7 +69,7 @@ export function warnSting(d, rng, edge, speed = 170, dur = 0.48, spread = 0, r =
 }
 
 export function warnStingDir(d, x, y, ang, speed = 150, dur = 0.24, r = 3, len = 22, colors = ROSE) {
-  d.bullets.push({ kind: 'warn', x, y, ang, len, t: 0, dur, speed, r, color: colors[0] });
+  d.bullets.push({ kind: 'warn', x, y, ang, len, t: 0, dur, speed, r, color: colors[0], outline: colors[1] });
 }
 
 export function warnBar(d, x, y, w, h, dur = 0.5, color = ROSE[0]) {
@@ -104,7 +112,7 @@ export function tickWarns(d, dt) {
         d.bullets.push({
           kind: 'sting', x: w.x + Math.cos(w.ang) * (w.len + 4), y: w.y + Math.sin(w.ang) * (w.len + 4),
           vx: Math.cos(w.ang) * w.speed, vy: Math.sin(w.ang) * w.speed,
-          r: w.r || 3, angle: w.ang, len: 13, color: ROSE[0], outline: ROSE[1],
+          r: w.r || 3, angle: w.ang, len: 13, color: w.color || ROSE[0], outline: w.outline || ROSE[1],
         });
       }
     } else if (w.kind === 'warnRing') {
@@ -570,6 +578,460 @@ export const PATTERNS = {
         }
       }
       s.missiles = s.missiles.filter((m) => !m.done);
+    },
+  },
+
+  // ══════════════════════════════════════════════════════════
+  // 도전 1단계 — 여왕 Bee (5종): 로열 독침 십자/부채꼴 · 꿀방울 왕관 링 · 큰 독침 박자 하강 · 강화 빔 · 로열 부채꼴
+  // ══════════════════════════════════════════════════════════
+  // 여왕 스킬1: 로열 독침이 십자로 겹쳐 날아오는 스킬 (+ 부채꼴)
+  queen_cross: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'crossT', dt, 0.98, -0.4)) {
+        const cx = clamp(d.x, box.x + 10, box.x + box.w - 10);
+        const cy = clamp(d.y, box.y + 10, box.y + box.h - 10);
+        warnStingDir(d, cx, box.y - 8, Math.PI / 2, 150, 0.42, 3.2, 24, QUEEN_ROSE);
+        warnStingDir(d, cx, box.y + box.h + 8, -Math.PI / 2, 150, 0.42, 3.2, 24, QUEEN_ROSE);
+        warnStingDir(d, box.x - 8, cy, 0, 150, 0.42, 3.2, 24, QUEEN_ROSE);
+        warnStingDir(d, box.x + box.w + 8, cy, Math.PI, 150, 0.42, 3.2, 24, QUEEN_ROSE);
+        s.fanN = (s.fanN || 0) + 1;
+        if (s.fanN % 2 === 0) {
+          const sx = box.x + 24 + rng() * (box.w - 48), sy = box.y - 8;
+          const ang = Math.atan2(d.y - sy, d.x - sx);
+          for (let k = -2; k <= 2; k++) addSting(d, sx, sy, ang + k * 0.17, 132, 2.8, 11, QUEEN_GOLD);
+        }
+      }
+      if (every(s, 'dropT', dt, 0.62, -0.35)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, 0, 72, 4.2, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // 여왕 스킬2: 꿀방울이 왕관 모양 고리로 퍼지는 스킬
+  queen_ring: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (every(s, 'ringT', dt, 1.35, -0.5)) {
+        s.rot = (s.rot || 0) + 0.31;
+        const n = 10, rad = 14;
+        for (let i = 0; i < n; i++) {
+          const a = s.rot + i * Math.PI * 2 / n;
+          addCircle(d, cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, Math.cos(a) * 50, Math.sin(a) * 50, 4.2, QUEEN_GOLD[0], QUEEN_GOLD[1], 'hex');
+        }
+        s.wave = (s.wave || 0) + 1;
+        if (s.wave % 2 === 0) {
+          // 왕관의 세 보석: 위에서 큰 꿀방울 3개가 나지막이 떨어짐
+          for (let k = -1; k <= 1; k++) addCircle(d, cx + k * 32, box.y - 8, 0, 86, 5.8, QUEEN_ROSE[0], QUEEN_ROSE[1]);
+        }
+      }
+      if (every(s, 'dropT', dt, 0.55, -0.42)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, 0, 78, 4.0, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // 여왕 스킬3: 큰 독침이 박자 맞춰 내려오는 스킬 (한 박자, 두 박자)
+  queen_slam: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'beatT', dt, 0.78, -0.45)) {
+        s.beat = (s.beat || 0) + 1;
+        const xs = s.beat % 2 === 0
+          ? [clamp(d.x, box.x + 14, box.x + box.w - 14)]
+          : [clamp(box.x + box.w * 0.28 + rng() * 34, box.x + 14, box.x + box.w - 14), clamp(box.x + box.w * 0.72 + rng() * 34 - 30, box.x + 14, box.x + box.w - 14)];
+        for (const x of xs) {
+          warnBar(d, x - 9, box.y, 18, box.h, 0.46, QUEEN_GOLD[0]);
+          s.big = s.big || [];
+          s.big.push({ t: 0, dur: 0.46, x });
+        }
+      }
+      if (s.big && s.big.length) {
+        for (const B of s.big) {
+          B.t += dt;
+          if (B.t >= B.dur && !B.spawned) {
+            B.spawned = true;
+            addSting(d, B.x, box.y - 18, Math.PI / 2, 136, 7.5, 24, QUEEN_GOLD);
+            addCircle(d, B.x, box.y + box.h + 8, 0, -70, 4.2, HONEY[0], HONEY[1]);
+          }
+        }
+        s.big = s.big.filter((B) => B.t < B.dur + 2.4);
+      }
+      if (every(s, 'dropT', dt, 1.3, -1.0)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, 0, 76, 4.2, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // 여왕 스킬4: 강화된 로열 빔 (세로 2줄 + 가로 1줄)
+  queen_beam: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'beamT', dt, 1.5, -0.55)) {
+        s.wav = (s.wav || 0) + 1;
+        const x1 = box.x + 16 + rng() * (box.w * 0.36 - 16);
+        const x2 = box.x + box.w * 0.64 + rng() * (box.w * 0.36 - 16);
+        addBeam(d, x1 - 9, box.y, 18, box.h, 0.8, 0.34, QUEEN_ROSE);
+        addBeam(d, x2 - 9, box.y, 18, box.h, 0.8, 0.34, QUEEN_ROSE);
+        if (s.wav % 2 === 0) {
+          const y = box.y + 16 + rng() * (box.h - 32);
+          addBeam(d, box.x, y - 9, box.w, 18, 0.8, 0.34, QUEEN_GOLD);
+        }
+      }
+      if (every(s, 'dropT', dt, 0.95, -0.7)) {
+        addCircle(d, box.x + 12 + rng() * (box.w - 24), box.y - 8, 0, 80, 4.0, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // 여왕 스킬5: 사방에서 일곱 갈래 독침 부채꼴이 좁혀 오는 스킬
+  queen_fan: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'fanT', dt, 1.05, -0.4)) {
+        s.dir = (s.dir || 0) + 1;
+        const edge = ['top', 'right', 'bottom', 'left'][s.dir % 4];
+        const { sx, sy, ang } = aimFromEdge(d, rng, edge);
+        for (let k = -3; k <= 3; k++) addSting(d, sx, sy, ang + k * 0.13, 122 + Math.abs(k) * 4, 3.0, 12, QUEEN_GOLD);
+        warnSting(d, rng, edge, 172, 0.5, -0.2, 3.2);
+        warnSting(d, rng, edge, 172, 0.5, 0.2, 3.2);
+      }
+      if (every(s, 'dropT', dt, 0.85, -0.6)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, 0, 74, 4.2, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // ══════════════════════════════════════════════════════════
+  // 도전 2단계 — BEE game의 신 (5종): 빨간 천벌 빔 교차 · 회전 헤일로 고리 · 사방 독침 폭풍 · 거대 독침 연타 · 추적 꿀벌 빔
+  // ══════════════════════════════════════════════════════════
+  // 신 스킬1: 빨간 천벌 빔이 십자로 교차하는 스킬
+  god_beam: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'beamT', dt, 1.35, -0.6)) {
+        s.w = (s.w || 0) + 1;
+        const x1 = clamp(d.x + (s.w % 2 ? -30 : 30) + (rng() - 0.5) * 20, box.x + 14, box.x + box.w - 14);
+        const x2 = clamp(box.x + box.w - (x1 - box.x), box.x + 14, box.x + box.w - 14);
+        addBeam(d, x1 - 8, box.y, 16, box.h, 0.82, 0.32, GOD_RED);
+        addBeam(d, x2 - 8, box.y, 16, box.h, 0.82, 0.32, GOD_RED);
+        const y = clamp(d.y + (rng() - 0.5) * 28, box.y + 14, box.y + box.h - 14);
+        addBeam(d, box.x, y - 8, box.w, 16, 0.82, 0.32, GOD_GOLD);
+      }
+      if (every(s, 'sparkT', dt, 0.7, -0.4)) {
+        addCircle(d, box.x + 12 + rng() * (box.w - 24), box.y - 8, 0, 84, 3.8, GOD_RED[0], GOD_RED[1]);
+      }
+    },
+  },
+
+  // 신 스킬2: 회전하는 헤일로에서 고리 탄막이 쏟아지는 스킬
+  god_halo: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (every(s, 'haloT', dt, 0.42, -0.3)) {
+        s.rot = (s.rot || 0) + 0.36;
+        const n = 7, rad = 16;
+        for (let i = 0; i < n; i++) {
+          const a = s.rot + i * Math.PI * 2 / n;
+          addCircle(d, cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, Math.cos(a) * 74, Math.sin(a) * 74, 3.4, i % 2 ? GOD_GOLD[0] : GOD_RED[0], '#fff2d0');
+        }
+        s.wave = (s.wave || 0) + 1;
+        if (s.wave % 4 === 0) {
+          for (let i = 0; i < 6; i++) {
+            const a = s.rot + i * Math.PI / 3 + 0.3;
+            addSting(d, cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, a, 108, 3.2, 12, GOD_RED);
+          }
+        }
+      }
+      if (every(s, 'dropT', dt, 0.9, -0.65)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, 0, 80, 3.8, GOD_GOLD[0], GOD_GOLD[1]);
+      }
+    },
+  },
+
+  // 신 스킬3: 사방에서 독침이 폭풍처럼 쏟아지는 스킬 (+ 중심 십각 폭발)
+  god_storm: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (every(s, 'stT', dt, 0.11, -0.15)) {
+        const edge = ['top', 'bottom', 'left', 'right'][Math.floor(rng() * 4)];
+        const { sx, sy, ang } = aimFromEdge(d, rng, edge);
+        addSting(d, sx, sy, ang + (rng() - 0.5) * 0.24, 130 + rng() * 46, 2.8, 12, GOD_RED);
+      }
+      if (every(s, 'novaT', dt, 1.55, -0.9)) {
+        d.bullets.push({ kind: 'warnRing', x: cx, y: cy, rad: 16, t: 0, dur: 0.45, color: GOD_RED[0] });
+        s.nova = 0.45;
+      }
+      if (s.nova !== undefined) {
+        s.nova -= dt;
+        if (s.nova <= 0) {
+          s.nova = undefined;
+          const off = rng() * Math.PI;
+          for (let i = 0; i < 10; i++) addSting(d, cx, cy, off + i * Math.PI / 5, 118, 3.0, 12, GOD_GOLD);
+        }
+      }
+    },
+  },
+
+  // 신 스킬4: 거대 독침이 연달아 내려꽂히는 스킬
+  god_sting: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'beatT', dt, 0.66, -0.4)) {
+        s.beat = (s.beat || 0) + 1;
+        const x = clamp(d.x + (rng() - 0.5) * 30, box.x + 12, box.x + box.w - 12);
+        warnBar(d, x - 10, box.y, 20, box.h, 0.4, GOD_RED[0]);
+        s.big = s.big || [];
+        s.big.push({ t: 0, dur: 0.4, x });
+        if (s.beat % 3 === 0) {
+          const x2 = clamp(box.x + box.w - x, box.x + 12, box.x + box.w - 12);
+          warnBar(d, x2 - 10, box.y, 20, box.h, 0.4, GOD_RED[0]);
+          s.big.push({ t: 0, dur: 0.4, x: x2 });
+        }
+      }
+      if (s.big && s.big.length) {
+        for (const B of s.big) {
+          B.t += dt;
+          if (B.t >= B.dur && !B.spawned) {
+            B.spawned = true;
+            addSting(d, B.x, box.y - 18, Math.PI / 2, 142, 8.2, 26, GOD_RED);
+            for (let k = -1; k <= 1; k += 2) addCircle(d, B.x + k * 14, box.y - 6, k * 14, 78, 3.4, GOD_GOLD[0], GOD_GOLD[1]);
+          }
+        }
+        s.big = s.big.filter((B) => B.t < B.dur + 2.2);
+      }
+    },
+  },
+
+  // 신 스킬5: 하트를 추적하는 꿀벌 빔이 좌우에서 좁혀 오는 스킬
+  god_homing: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'homT', dt, 1.45, -0.55)) {
+        s.w = (s.w || 0) + 1;
+        const cx = clamp(d.x, box.x + 12, box.x + box.w - 12);
+        const off = s.w % 2 === 0 ? 24 : 30;
+        const lx = clamp(cx - off, box.x + 10, box.x + box.w - 10);
+        const rx = clamp(cx + off, box.x + 10, box.x + box.w - 10);
+        addBeam(d, lx - 7, box.y, 14, box.h, 0.78, 0.3, GOD_RED);
+        addBeam(d, rx - 7, box.y, 14, box.h, 0.78, 0.3, GOD_RED);
+        if (s.w % 3 === 0) {
+          const y = box.y + (s.w % 2 ? 26 : box.h - 26);
+          addBeam(d, box.x, y - 7, box.w, 14, 0.52, 0.36, GOD_GOLD);
+        }
+        for (let k = -1; k <= 1; k += 2) {
+          const sx = cx + k * 26, sy = box.y - 8;
+          const ang = Math.atan2(d.y - sy, d.x - sx);
+          addCircle(d, sx, sy, Math.cos(ang) * 96, Math.sin(ang) * 96, 3.8, GOD_RED[0], GOD_RED[1]);
+        }
+      }
+    },
+  },
+
+  // ══════════════════════════════════════════════════════════
+  // 도전 3단계 — 인피니티 + Bee (6종): ∞ 8자 궤도 · 쌍뿔 번개 레이저 · 회전 꽃잎 나선 · 거대 하강 독침 + 좌우 압박 빔 · 미니 벌 떼 · 인피니티 대폭발
+  // ══════════════════════════════════════════════════════════
+  // 인피니티 스킬1: ∞ 8자(레무니스케이트) 궤도를 도는 탄막
+  inf_figure8: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      const A = box.w / 2 - 14, B = box.h / 2 - 14;
+      if (!s.orbit) {
+        s.orbit = [];
+        for (let lane = 0; lane < 2; lane++) {
+          for (let k = 0; k < 5; k++) {
+            const bl = {
+              kind: 'circle', x: cx, y: cy, vx: 0, vy: 0, r: 3.6, shape: 'hex',
+              color: lane ? INF_CYAN[0] : INF_VIOLET[0], outline: lane ? INF_CYAN[1] : INF_VIOLET[1],
+              orbit: { lane, phase: (k * Math.PI * 2) / 5 },
+            };
+            d.bullets.push(bl);
+            s.orbit.push(bl);
+          }
+        }
+      }
+      const w = 1.35;
+      for (const bl of s.orbit) {
+        const th = t * w + bl.orbit.phase;
+        const dir = bl.orbit.lane === 0 ? 1 : -1;
+        bl.x = cx + A * Math.sin(th) * dir;
+        bl.y = cy + B * Math.sin(2 * th) * 0.92;
+      }
+      if (every(s, 'aimT', dt, 1.4, -0.7)) {
+        warnSting(d, rng, ['top', 'bottom', 'left', 'right'][Math.floor(rng() * 4)], 168, 0.46, 0, 3.2);
+        if (rng() < 0.5) warnSting(d, rng, 'top', 168, 0.46, 0.22, 3.0);
+      }
+      if (every(s, 'dropT', dt, 1.9, -1.3)) {
+        addCircle(d, box.x + 12 + rng() * (box.w - 24), box.y - 8, 0, 70, 4.0, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // 인피니티 스킬2: 쌍뿔에서 번개 레이저가 내리꽂히는 스킬
+  inf_lightning: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'boltT', dt, 0.95, -0.45)) {
+        s.bolt = (s.bolt || 0) + 1;
+        const step = box.w / 4;
+        const base = box.x + step * (Math.floor(rng() * 4) + 0.5);
+        addBeam(d, clamp(base - 8, box.x, box.x + box.w - 16), box.y, 16, box.h, 0.56, 0.2, INF_VIOLET);
+        if (s.bolt % 2 === 0) {
+          addBeam(d, clamp(base + step - 8, box.x, box.x + box.w - 16), box.y, 16, box.h, 0.56, 0.2, INF_CYAN);
+          addBeam(d, clamp(base - step - 8, box.x, box.x + box.w - 16), box.y, 16, box.h, 0.56, 0.2, INF_CYAN);
+        }
+        for (let k = 0; k < 4; k++) {
+          addSting(d, box.x + box.w / 2, box.y - 8, Math.PI * 0.5 + (k - 1.5) * 0.32 + (s.bolt % 2 ? 0.16 : -0.16), 150, 3.0, 13, INF_GOLD);
+        }
+      }
+      if (every(s, 'sparkT', dt, 0.5, -0.3)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y + box.h + 8, 0, -78, 3.6, INF_VIOLET[0], INF_VIOLET[1]);
+      }
+    },
+  },
+
+  // 인피니티 스킬3: 꽃잎 나선탄 + 여덟 장 꽃잎 독침
+  inf_spiral: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (every(s, 'spT', dt, 0.14, -0.05)) {
+        s.ang = (s.ang || 0) + 0.34;
+        for (let k = 0; k < 2; k++) {
+          const a = s.ang + k * Math.PI;
+          addCircle(d, cx + Math.cos(a) * 8, cy + Math.sin(a) * 8, Math.cos(a) * 62, Math.sin(a) * 62, 3.5, k ? INF_VIOLET[0] : INF_CYAN[0], k ? INF_VIOLET[1] : INF_CYAN[1]);
+        }
+      }
+      if (every(s, 'petalT', dt, 2.0, -1.1)) {
+        d.bullets.push({ kind: 'warnRing', x: cx, y: cy, rad: 16, t: 0, dur: 0.5, color: INF_GOLD[0] });
+        s.petals = 0.5;
+      }
+      if (s.petals !== undefined) {
+        s.petals -= dt;
+        if (s.petals <= 0) {
+          s.petals = undefined;
+          const off = s.ang || 0;
+          for (let i = 0; i < 8; i++) {
+            const a = off + i * Math.PI / 4;
+            addSting(d, cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, a, 112, 3.6, 14, INF_GOLD);
+          }
+        }
+      }
+    },
+  },
+
+  // 인피니티 스킬4: 거대 독침이 내려오고 좌우에서 압박 빔이 좁혀 오는 스킬
+  inf_grand: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'pressT', dt, 1.9, -0.95)) {
+        addBeam(d, box.x, box.y, 14, box.h, 0.8, 0.34, INF_VIOLET);
+        addBeam(d, box.x + box.w - 14, box.y, 14, box.h, 0.8, 0.34, INF_VIOLET);
+      }
+      if (every(s, 'slamT', dt, 1.0, -0.5)) {
+        s.slam = (s.slam || 0) + 1;
+        const x = s.slam % 2 === 0
+          ? clamp(d.x, box.x + 14, box.x + box.w - 14)
+          : box.x + 20 + rng() * (box.w - 40);
+        warnBar(d, x - 11, box.y, 22, box.h, 0.62, INF_GOLD[0]);
+        s.big = s.big || [];
+        s.big.push({ t: 0, dur: 0.62, x });
+      }
+      if (s.big && s.big.length) {
+        for (const B of s.big) {
+          B.t += dt;
+          if (B.t >= B.dur && !B.spawned) {
+            B.spawned = true;
+            addSting(d, B.x, box.y - 22, Math.PI / 2, 126, 9.2, 30, INF_GOLD);
+            addCircle(d, B.x - 20, box.y - 6, 0, 72, 3.4, INF_CYAN[0], INF_CYAN[1]);
+            addCircle(d, B.x + 20, box.y - 6, 0, 72, 3.4, INF_CYAN[0], INF_CYAN[1]);
+          }
+        }
+        s.big = s.big.filter((B) => B.t < B.dur + 2.6);
+      }
+      if (every(s, 'dropT', dt, 1.3, -1.0)) {
+        addCircle(d, box.x + 16 + rng() * (box.w - 32), box.y + box.h + 8, 0, -74, 3.8, INF_VIOLET[0], INF_VIOLET[1]);
+      }
+    },
+  },
+
+  // 인피니티 스킬5: 전방위에서 미니 벌 떼가 스쳤다 사라지는 스톰
+  inf_swarm: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'swT', dt, 0.4, -0.25)) {
+        s.edge = ((s.edge || 0) + 1) % 4;
+        const edge = ['top', 'bottom', 'left', 'right'][s.edge];
+        for (let k = 0; k < 4; k++) {
+          let sx, sy, ang;
+          if (edge === 'top') { sx = box.x + 14 + rng() * (box.w - 28); sy = box.y - 8 - k * 7; ang = Math.PI / 2 + (rng() - 0.5) * 0.5; }
+          else if (edge === 'bottom') { sx = box.x + 14 + rng() * (box.w - 28); sy = box.y + box.h + 8 + k * 7; ang = -Math.PI / 2 + (rng() - 0.5) * 0.5; }
+          else if (edge === 'left') { sx = box.x - 8 - k * 7; sy = box.y + 12 + rng() * (box.h - 24); ang = (rng() - 0.5) * 0.5; }
+          else { sx = box.x + box.w + 8 + k * 7; sy = box.y + 12 + rng() * (box.h - 24); ang = Math.PI + (rng() - 0.5) * 0.5; }
+          addCircle(d, sx, sy, Math.cos(ang) * 104, Math.sin(ang) * 104, 3.4, INF_GOLD[0], INF_GOLD[1], 'bee');
+        }
+      }
+      if (every(s, 'aimT', dt, 1.3, -0.7)) {
+        warnSting(d, rng, ['top', 'left', 'right'][Math.floor(rng() * 3)], 170, 0.44, 0, 3.2);
+      }
+    },
+  },
+
+  // 인피니티 스킬6: 이중 고리 대폭발 — ∞ 무한 대폭발
+  inf_bigbang: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (every(s, 'ringT', dt, 2.3, -0.5)) {
+        d.bullets.push({ kind: 'warnRing', x: cx, y: cy, rad: 18, t: 0, dur: 0.62, color: INF_GOLD[0] });
+        s.blasts = s.blasts || [];
+        s.blasts.push({ t: 0, dur: 0.62, n: 16, sp: 52, off: rng() * Math.PI });
+        s.blasts.push({ t: 0, dur: 1.12, n: 12, sp: 44, off: rng() * Math.PI });
+      }
+      if (s.blasts && s.blasts.length) {
+        for (const B of s.blasts) {
+          B.t += dt;
+          if (B.t >= B.dur && !B.spawned) {
+            B.spawned = true;
+            for (let i = 0; i < B.n; i++) {
+              const a = B.off + i * Math.PI * 2 / B.n;
+              addCircle(d, cx + Math.cos(a) * 12, cy + Math.sin(a) * 12, Math.cos(a) * B.sp, Math.sin(a) * B.sp, 3.8, i % 2 ? INF_VIOLET[0] : INF_CYAN[0], '#ffffff');
+            }
+            addFx(d, cx, cy, 8, 44, 0.35, '#e6d6ff');
+          }
+        }
+        s.blasts = s.blasts.filter((B) => B.t < B.dur + 1.0);
+      }
+      if (every(s, 'aimT', dt, 0.62, -0.3)) {
+        warnSting(d, rng, ['top', 'bottom', 'left', 'right'][Math.floor(rng() * 4)], 164, 0.42, (rng() - 0.5) * 0.5, 3.0);
+      }
     },
   },
 };

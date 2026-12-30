@@ -1,23 +1,27 @@
 // Bee-tale 메인 게임 루프 — 오버월드/대화/상점/메뉴/전투/엔딩/입력/레이아웃
-import { VW, VH, TILE, PLAYER_SPEED, ITEMS, ITEM_MAX, SHOP_STOCK, ENC_MIN_DIST, ENC_STEP, SAVE_KEY, ROUTE_LABEL } from './config.js?v=1';
-import { ZONES, mapWidth, mapHeight } from './maps.js?v=1';
+import { VW, VH, TILE, PLAYER_SPEED, ITEMS, ITEM_MAX, SHOP_STOCK, ENC_MIN_DIST, ENC_STEP, SAVE_KEY, ROUTE_LABEL, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG, CHARACTERS, CHARACTER_IDS, CHARACTER_KEY, charFor, charIndexOf, statsForChar, statsForLv } from './config.js?v=2';
+import { ZONES, mapWidth, mapHeight } from './maps.js?v=2';
 import {
   NPCS, OPENING_LINES, OPENING_TEXT, ENDINGS, CREDITS, DEFENDER_INTRO_LINES, BEE_INTRO_LINES,
   BEE_SPARE_TEXT, USER_INTRO_LINES, USER_KILL_TEXT, ROUTE_LOCKED, DEFENDER_AFTER,
-} from './story.js?v=1';
-import { stripRich } from './text.js?v=1';
-import { defaultSave, loadFromStorage, saveToStorage, hasSave, saveSummary } from './save.js?v=1';
-import { createTouchGuard } from './touchguard.js?v=1';
+  CHAMPION_ENDING, EXTRA_CLEAR_LINES, EXTRA_UNLOCK_NOTICE,
+} from './story.js?v=2';
+import { stripRich } from './text.js?v=2';
+import {
+  defaultSave, loadFromStorage, saveToStorage, hasSave, saveSummary,
+  isExtraUnlocked, extraStageUnlocked, extraStageCleared, extraProgressOf,
+} from './save.js?v=2';
+import { createTouchGuard } from './touchguard.js?v=2';
 import {
   moveWithCollision, clampCamera, checkExit, checkTrigger, pickInteractable,
   createEncounterMeter, stepEncounterMeter, tileUnder,
-} from './world.js?v=1';
-import * as B from './battle.js?v=1';
-import { AudioEngine } from './audio.js?v=1';
+} from './world.js?v=2';
+import * as B from './battle.js?v=2';
+import { AudioEngine } from './audio.js?v=2';
 import {
   Renderer, renderOverworld, renderBattle, renderTitle, renderIntro, renderShop,
-  renderPauseMenu, renderGameOver, renderEnding,
-} from './render.js?v=1';
+  renderPauseMenu, renderGameOver, renderEnding, renderExtraSelect, renderCharSelect,
+} from './render.js?v=2';
 
 const NPC_PITCH = { arom: 2, jangdol: -1, monggeul: 1, kongi: 3, wing: 2, guard: -2 };
 const DIR_VEC = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
@@ -47,8 +51,14 @@ export class Game {
     this.toastMsg = null;
     this.timers = [];
     this.ui = {
-      titleItems: [], titleIdx: 0, shop: null, menu: null, gameoverIdx: 0,
+      titleItems: [], titleIdx: 0, titleBadge: null, shop: null, menu: null, gameoverIdx: 0,
+      extraIdx: 0, extraList: [], charIdx: 0, charFrom: 'title',
     };
+    this.extraFrom = 'title';   // 도전 단계 선택 화면으로 어디서 들어왔는지 ('title' | 'overworld')
+    this.extraReturn = null;
+    // 가상 아날로그 조이스틱 상태 (dx·dy: -1..1, 베이스 반지름 기준)
+    this.joy = { active: false, pointerId: null, dx: 0, dy: 0, cx: 0, cy: 0, radius: 46, menuDir: null, repeatT: 0 };
+    this._soundUiT = 0;
     this.input = {
       held: { left: false, right: false, up: false, down: false },
       edges: [],
@@ -71,11 +81,218 @@ export class Game {
     window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 120));
     this.setupKeyboard();
     this.setupTouchButtons();
+    this.setupJoystick();
+    this.setupSoundButton();
     // 투터치 줌 방지 (핀치·더블탭·제스처)
     this.touchGuard = createTouchGuard();
     this.touchGuard.install(document, window);
+    // 소리 상태 UI ↔ AudioEngine 연동 + 첫 제스처 언락 (iOS/iPadOS Safari 포함)
+    this.audio.onStateChange = () => this.refreshSoundButton();
     this.audio.armUnlock(window);
+    this.refreshSoundButton();
     this.goTitle();
+  }
+
+  // ── 소리 상태 버튼 (상단 우측, 🔊 재생 가능 / 🔇 꺼짐 / 🔈 잠금 대기) ──
+  setupSoundButton() {
+    const btn = document.getElementById('btn-sound');
+    if (!btn) return;
+    const onTap = (e) => {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      this.audio.unlock();
+      this.audio.userToggleSound();
+      this.refreshSoundButton();
+      if (this.ui.menu) this.refreshMenu();
+      if (this.ui.shop) this.ui.shop.msg = this.audio.muted ? '🔇 음소거됨' : '🔊 소리 켜짐';
+    };
+    btn.addEventListener('pointerdown', onTap);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  refreshSoundButton() {
+    const btn = document.getElementById('btn-sound');
+    if (!btn) return;
+    const st = this.audio.status();
+    const icon = st === 'playing' ? '🔊' : st === 'muted' ? '🔇' : '🔈';
+    const label = st === 'playing' ? '소리 켜짐 — 누르면 음소거' : st === 'muted' ? '소리 꺼짐 — 누르면 켜기' : '소리 잠금 — 누르면 켜기';
+    if (btn.textContent !== icon) btn.textContent = icon;
+    if (btn.getAttribute('aria-label') !== label) btn.setAttribute('aria-label', label);
+    if (btn.title !== label) btn.title = label;
+    btn.dataset.state = st;
+    btn.classList.toggle('waiting', st === 'locked');
+    btn.classList.toggle('muted', st === 'muted');
+  }
+
+  // ── 가상 아날로그 조이스틱 (포인터 이벤트 + setPointerCapture) ──
+  setupJoystick() {
+    const base = document.getElementById('joy-base');
+    const knob = document.getElementById('joy-knob');
+    if (!base || !knob) return;
+    const R = () => Math.max(34, base.getBoundingClientRect().width / 2 - 12);
+    const center = () => { const r = base.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const apply = (cx, cy) => {
+      const rad = R();
+      let dx = cx - this.joy.cx, dy = cy - this.joy.cy;
+      const m = Math.hypot(dx, dy);
+      const lim = Math.min(m, rad);
+      if (m > 0.0001) { dx = (dx / m) * lim; dy = (dy / m) * lim; }
+      // 데드존 0.14 (미세 멸림 무시) + 살짝 재스케일해 가장자리에서 최대 1
+      let nx = dx / rad, ny = dy / rad;
+      const mag = Math.hypot(nx, ny);
+      const DEAD = 0.14;
+      if (mag < DEAD) { nx = 0; ny = 0; }
+      else { const k = Math.min(1, (mag - DEAD) / (1 - DEAD) * 1.02 + 0.0); nx = (nx / mag) * k; ny = (ny / mag) * k; }
+      this.joy.dx = Math.max(-1, Math.min(1, nx));
+      this.joy.dy = Math.max(-1, Math.min(1, ny));
+      knob.style.transform = `translate(${Math.round(dx)}px, ${Math.round(dy)}px)`;
+      base.classList.toggle('active', this.joy.active);
+    };
+    const down = (e) => {
+      if (this.joy.active) return; // 이미 다른 손가락이 조이스틱을 잡음 (Z/X 멀티터치 보호)
+      e.preventDefault();
+      this.audio.unlock();
+      this.joy.active = true;
+      this.joy.pointerId = e.pointerId;
+      const c = center();
+      this.joy.cx = c.x; this.joy.cy = c.y;
+      try { base.setPointerCapture(e.pointerId); } catch { /* */ }
+      apply(e.clientX, e.clientY);
+    };
+    const move = (e) => {
+      if (!this.joy.active || e.pointerId !== this.joy.pointerId) return;
+      e.preventDefault();
+      apply(e.clientX, e.clientY);
+    };
+    const up = (e) => {
+      if (!this.joy.active || (e.pointerId !== undefined && e.pointerId !== this.joy.pointerId)) return;
+      e.preventDefault();
+      this.joy.active = false; this.joy.pointerId = null; this.joy.dx = 0; this.joy.dy = 0;
+      this.joy.menuDir = null; this.joy.repeatT = 0;
+      knob.style.transform = 'translate(0px, 0px)';
+      base.classList.remove('active');
+    };
+    base.addEventListener('pointerdown', down);
+    base.addEventListener('pointermove', move);
+    base.addEventListener('pointerup', up);
+    base.addEventListener('pointercancel', up);
+    base.addEventListener('lostpointercapture', up);
+    base.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('blur', () => { if (this.joy.active) { this.joy.active = false; this.joy.dx = 0; this.joy.dy = 0; knob.style.transform = 'translate(0px, 0px)'; base.classList.remove('active'); } });
+  }
+
+  // 키보드 방향키 + 조이스틱 아날로그를 합쳐 이동 벡터(최대 1)를 만든다
+  moveVector() {
+    const held = this.input.held;
+    let x = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+    let y = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+    if (this.joy.active) { x += this.joy.dx; y += this.joy.dy; }
+    const m = Math.hypot(x, y);
+    if (m > 1) { x /= m; y /= m; }
+    return { x, y, mag: Math.min(1, m) };
+  }
+
+  // 메뉴용 조이스틱 엣지 트리거 + 꾹 밀고 있을 때 반복 (첫 0.38초 후 0.15초 간격)
+  updateJoystickEdges(dt) {
+    const j = this.joy;
+    let dir = null;
+    const ax = Math.abs(j.dx), ay = Math.abs(j.dy);
+    if (j.active) {
+      if (ax > 0.5 && ax > ay * 1.25) dir = j.dx > 0 ? 'right' : 'left';
+      else if (ay > 0.5 && ay > ax * 1.25) dir = j.dy > 0 ? 'down' : 'up';
+    }
+    if (dir !== j.menuDir) {
+      j.menuDir = dir; j.repeatT = 0;
+      if (dir) this.pushEdge(dir);
+    } else if (dir) {
+      j.repeatT += dt;
+      if (j.repeatT >= 0.38) { j.repeatT -= 0.15; this.pushEdge(dir); }
+    }
+  }
+
+  // ── 플레이어 캐릭터 선택 ──────────────────────────────────
+  loadSelectedChar() {
+    try {
+      const v = window.localStorage.getItem(CHARACTER_KEY);
+      return CHARACTER_IDS.includes(v) ? v : 'knit';
+    } catch { return 'knit'; }
+  }
+
+  saveSelectedChar(id) {
+    try { window.localStorage.setItem(CHARACTER_KEY, id); } catch { /* */ }
+  }
+
+  // 캐릭터 능력치를 세이브 상태에 반영 (HP 비율 유지)
+  applyCharStats(st, lv = st.lv) {
+    const c = charFor(st.char);
+    st.char = c.id;
+    const s = statsForChar(c.id, lv);
+    const ratio = st.maxHp > 0 ? Math.max(0, Math.min(1, (st.hp ?? st.maxHp) / st.maxHp)) : 1;
+    st.maxHp = s.maxHp; st.atk = s.atk; st.def = s.def;
+    st.hp = Math.max(1, Math.min(st.maxHp, Math.round(st.maxHp * ratio)));
+    return st;
+  }
+
+  openCharSelect(from = 'title') {
+    let id = this.state && this.state.char ? this.state.char : this.loadSelectedChar();
+    if (from === 'title') {
+      const save = loadFromStorage(safeStorage());
+      id = save ? save.char : this.loadSelectedChar();
+    }
+    this.ui.charFrom = from === 'menu' ? 'menu' : 'title';
+    this.ui.charIdx = charIndexOf(id);
+    this.mode = 'charsel';
+    this.battle = null; this.dialogue = null; this.encFx = null;
+    this.audio.stopBgm();
+    this.audio.playBgm('title');
+    this.audio.sfx('select');
+  }
+
+  confirmCharSelect() {
+    const c = CHARACTERS[this.ui.charIdx];
+    this.saveSelectedChar(c.id);
+    if (this.state) {
+      this.state.char = c.id;
+      this.applyCharStats(this.state, this.state.lv);
+      if (this.zone) saveToStorage(safeStorage(), this.state);
+    } else {
+      // 타이틀에서 바꿀 때: 저장된 세이브가 있으면 그 세이브의 캐릭터도 함께 바꿔 둔다
+      const sv = loadFromStorage(safeStorage());
+      if (sv) {
+        sv.char = c.id;
+        this.applyCharStats(sv, sv.lv);
+        saveToStorage(safeStorage(), sv);
+      }
+    }
+    this.audio.sfx('buy');
+    this.audio.sfx('select');
+    if (this.ui.charFrom === 'menu' && this.zone) {
+      this.mode = 'overworld';
+      this.audio.stopBgm(); this.audio.playBgm(this.zone.music);
+      this.toast(`🎭 캐릭터를 「${c.name}」 (으)로 바꿨어요!`);
+    } else {
+      this.goTitle('char');
+    }
+  }
+
+  updateCharSelect(dt, edges) {
+    const n = CHARACTERS.length;
+    for (const e of edges) {
+      if (e === 'left' || e === 'up') { this.ui.charIdx = (this.ui.charIdx + n - 1) % n; this.audio.sfx('move'); }
+      else if (e === 'right' || e === 'down') { this.ui.charIdx = (this.ui.charIdx + 1) % n; this.audio.sfx('move'); }
+      else if (e === 'cancel' || e === 'menu') {
+        this.audio.sfx('cancel');
+        if (this.ui.charFrom === 'menu' && this.zone) {
+          this.mode = 'overworld';
+          this.audio.stopBgm(); this.audio.playBgm(this.zone.music);
+        } else {
+          this.goTitle('char');
+        }
+        return;
+      } else if (e === 'confirm') {
+        this.confirmCharSelect();
+        return;
+      }
+    }
   }
 
   setupTouchDetection() {
@@ -199,10 +416,14 @@ export class Game {
   later(sec, fn) { this.timers.push({ t: sec, fn }); }
 
   // ── 타이틀 / 새 게임 ──────────────────────────────────────
-  goTitle() {
+  goTitle(focus) {
     this.mode = 'title';
     this.battle = null; this.dialogue = null; this.ending = null; this.gameover = null; this.encFx = null;
     this.refreshTitle();
+    if (focus === 'extra' || focus === 'char') {
+      const i = this.ui.titleItems.findIndex((it) => it.action === focus && !it.disabled);
+      if (i >= 0) this.ui.titleIdx = i;
+    }
     this.audio.stopBgm();
     this.audio.playBgm('title');
   }
@@ -210,15 +431,34 @@ export class Game {
   refreshTitle() {
     const st = safeStorage();
     const sum = saveSummary(st);
-    const items = [{ label: '새로 시작' }];
-    if (sum) items.push({ label: '이어하기', sub: `${sum.zoneName} · LV ${sum.lv} · HP ${sum.hp}/${sum.maxHp} · G ${sum.gold}` });
-    else items.push({ label: '이어하기', disabled: true, sub: '저장된 여정이 없어요' });
+    const save = loadFromStorage(st);
+    // 타이틀 마스코트/미리보기 = 현재 선택한 자기 캐릭터 (기본: 모란 니트 아이)
+    this.ui.previewChar = this.loadSelectedChar();
+    const items = [{ label: '새로 시작', action: 'new' }];
+    if (sum) items.push({ label: '이어하기', action: 'continue', sub: `${sum.zoneName} · LV ${sum.lv} · HP ${sum.hp}/${sum.maxHp} · G ${sum.gold}` });
+    else items.push({ label: '이어하기', action: 'continue', disabled: true, sub: '저장된 여정이 없어요' });
+    // 도전 단계 (EXTRA) — 본편 엔딩을 클리어한 세이브에서만 열린다
+    if (isExtraUnlocked(save)) {
+      const prog = extraProgressOf(save);
+      const champ = !!(save.flags && save.flags[EXTRA_CHAMPION_FLAG]);
+      items.push({
+        label: '도전 단계 (EXTRA)', action: 'extra',
+        sub: champ ? '👑 완전 정복! 세 도전 모두 클리어' : `도전 ${prog}/3 클리어 · 여왕 Bee → 신 → 인피니티 + Bee`,
+      });
+      this.ui.titleBadge = champ ? CHAMPION_ENDING.badge : null;
+    } else {
+      items.push({ label: '도전 단계 (EXTRA)', action: 'extra', disabled: true, sub: '본편 엔딩을 클리어하면 열려요' });
+      this.ui.titleBadge = null;
+    }
+    items.push({ label: '🎭 캐릭터 선택', action: 'char', sub: `현재: ${charFor(this.ui.previewChar).name} · ${charFor(this.ui.previewChar).tag}` });
     this.ui.titleItems = items;
     this.ui.titleIdx = sum ? 1 : 0;
   }
 
   startNewGame() {
     this.state = defaultSave();
+    this.state.char = this.loadSelectedChar();
+    this.applyCharStats(this.state, this.state.lv);
     this.mode = 'intro';
     this.intro = { lines: OPENING_LINES, idx: 0, shown: 0, done: false };
     this.audio.stopBgm();
@@ -230,6 +470,7 @@ export class Game {
     const s = loadFromStorage(st);
     if (!s) { this.audio.sfx('cancel'); return; }
     this.state = s;
+    this.saveSelectedChar(s.char);
     this.enterZone(s.zone, { x: s.x, y: s.y, dir: s.dir, banner: false });
     this.mode = 'overworld';
     this.audio.sfx('select');
@@ -273,6 +514,10 @@ export class Game {
 
   update(dt) {
     this.time += dt;
+    // 조이스틱 메뉴 엣지/반복 + 소리 상태 버튼 갱신
+    this.updateJoystickEdges(dt);
+    this._soundUiT += dt;
+    if (this._soundUiT >= 0.4) { this._soundUiT = 0; this.refreshSoundButton(); }
     // 타이머
     if (this.timers.length) {
       for (const tm of this.timers) tm.t -= dt;
@@ -297,6 +542,8 @@ export class Game {
       case 'menu': this.updateMenu(dt, edges); break;
       case 'gameover': this.updateGameOver(dt, edges); break;
       case 'ending': this.updateEnding(dt, edges); break;
+      case 'extra': this.updateExtraSelect(dt, edges); break;
+      case 'charsel': this.updateCharSelect(dt, edges); break;
       default: break;
     }
   }
@@ -315,6 +562,8 @@ export class Game {
       case 'menu': renderPauseMenu(R, this); break;
       case 'gameover': renderGameOver(R, this); break;
       case 'ending': renderEnding(R, this); break;
+      case 'extra': renderExtraSelect(R, this); break;
+      case 'charsel': renderCharSelect(R, this); break;
       default: break;
     }
   }
@@ -329,7 +578,9 @@ export class Game {
         const it = this.ui.titleItems[this.ui.titleIdx];
         if (it.disabled) { this.audio.sfx('cancel'); continue; }
         this.audio.unlock();
-        if (this.ui.titleIdx === 0) this.startNewGame();
+        if (it.action === 'new') this.startNewGame();
+        else if (it.action === 'extra') this.openExtraSelect('title');
+        else if (it.action === 'char') this.openCharSelect('title');
         else this.continueGame();
         return;
       }
@@ -383,19 +634,15 @@ export class Game {
     }
     const zone = this.zone;
     const pl = this.player;
-    const held = this.input.held;
-    let dx = (held.right ? 1 : 0) - (held.left ? 1 : 0);
-    let dy = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+    // 키보드(방향키/WASD) + 아날로그 조이스틱을 합친 이동 벡터 (8방향 아날로그)
+    const vec = this.moveVector();
+    const dx = vec.x, dy = vec.y;
+    const charSpeed = charFor(this.state.char).mods.speed;
     let moved = 0;
-    const stepX = dx, stepY = dy;
-    if (dx !== 0 || dy !== 0) {
-      if (dx !== 0 && dy !== 0) { dx *= 0.7071; dy *= 0.7071; }
-      if (stepX !== 0) pl.dir = stepX > 0 ? 'right' : 'left';
-      if (stepY !== 0 && (stepX === 0 || Math.abs(stepY) > 0)) {
-        if (stepX === 0) pl.dir = stepY > 0 ? 'down' : 'up';
-      }
-      if (stepX !== 0 && stepY !== 0) pl.dir = stepX > 0 ? 'right' : 'left';
-      const res = moveWithCollision(zone, pl.x, pl.y, dx * PLAYER_SPEED * dt, dy * PLAYER_SPEED * dt);
+    if (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001) {
+      if (Math.abs(dx) >= Math.abs(dy) * 1.15) pl.dir = dx > 0 ? 'right' : 'left';
+      else pl.dir = dy > 0 ? 'down' : 'up';
+      const res = moveWithCollision(zone, pl.x, pl.y, dx * PLAYER_SPEED * charSpeed * dt, dy * PLAYER_SPEED * charSpeed * dt);
       moved = Math.hypot(res.x - pl.x, res.y - pl.y);
       pl.x = res.x; pl.y = res.y;
       pl.moving = moved > 0.01;
@@ -604,17 +851,22 @@ export class Game {
     const st = this.state;
     const invArr = Object.keys(st.items).filter((k) => st.items[k] > 0).map((k) => `${ITEMS[k].name} x${st.items[k]}`);
     const inv = invArr.length ? invArr.slice(0, 3).join(', ') + (invArr.length > 3 ? ` 외 ${invArr.length - 3}종` : '') : '없음';
+    const ch = charFor(st.char);
     const info = [
       `장소: ${this.zone ? this.zone.name : '-'}`,
+      `캐릭터: ${ch.name} (${ch.tag})`,
       `루트: ${st.route ? `${ROUTE_LABEL[st.route].icon} ${ROUTE_LABEL[st.route].name} (${ROUTE_LABEL[st.route].en})` : '미정'}`,
-      `LV ${st.lv} · EXP ${st.exp} · ATK ${st.atk}`,
+      `LV ${st.lv} · EXP ${st.exp} · ATK ${st.atk} · DEF ${st.def ?? ch.mods.def}`,
       `HP ${st.hp}/${st.maxHp} · G ${st.gold}`,
       `아이템: ${inv}`,
-      `저장: 황금 꽃 앞에서 Z (${this.saveCount}회)`,
+      `저장: 빛나는 꽃 앞에서 Z (${this.saveCount}회)`,
     ];
-    const items = ['계속하기', this.audio.muted ? '🔇 음악 켜기' : '🔊 음악 끄기', '타이틀로'];
+    const items = ['계속하기', this.audio.muted ? '🔇 음악 켜기' : '🔊 음악 끄기', '🎭 캐릭터 선택'];
+    const actions = ['resume', 'mute', 'char'];
+    if (isExtraUnlocked(st)) { items.push('👑 도전 단계 (EXTRA)'); actions.push('extra'); }
+    items.push('타이틀로'); actions.push('title');
     const prev = this.ui.menu ? this.ui.menu.idx : 0;
-    this.ui.menu = { idx: Math.min(prev, items.length - 1), items, info };
+    this.ui.menu = { idx: Math.min(prev, items.length - 1), items, actions, info };
   }
 
   openMenu() {
@@ -633,11 +885,115 @@ export class Game {
       else if (e === 'down') { m.idx = (m.idx + 1) % n; this.audio.sfx('move'); }
       else if (e === 'cancel' || e === 'menu') { this.ui.menu = null; this.mode = 'overworld'; this.audio.sfx('cancel'); return; }
       else if (e === 'confirm') {
-        if (m.idx === 0) { this.ui.menu = null; this.mode = 'overworld'; this.audio.sfx('select'); return; }
-        if (m.idx === 1) { this.audio.sfx('select'); this.toggleMute(); this.refreshMenu(); continue; }
-        if (m.idx === 2) { this.ui.menu = null; this.audio.sfx('cancel'); this.goTitle(); return; }
+        const act = (m.actions && m.actions[m.idx]) || null;
+        if (act === 'resume' || m.idx === 0) { this.ui.menu = null; this.mode = 'overworld'; this.audio.sfx('select'); return; }
+        if (act === 'mute' || (m.idx === 1 && !m.actions)) { this.audio.sfx('select'); this.toggleMute(); this.refreshMenu(); continue; }
+        if (act === 'extra') { this.ui.menu = null; this.openExtraSelect('menu'); return; }
+        if (act === 'char') { this.openCharSelect('menu'); return; }
+        if (act === 'title' || m.idx === 2) { this.ui.menu = null; this.audio.sfx('cancel'); this.goTitle(); return; }
       }
     }
+  }
+
+  // ── 도전 단계 (EXTRA) ────────────────────────────────────
+  openExtraSelect(from = 'title') {
+    let save = null;
+    if (from === 'menu' && this.state) {
+      save = this.state;
+    } else {
+      save = loadFromStorage(safeStorage());
+      if (!isExtraUnlocked(save)) { this.audio.sfx('cancel'); return; }
+      this.state = save;
+      this.zone = ZONES[this.state.zone] || ZONES.flower_field;
+    }
+    this.extraFrom = from === 'menu' ? 'overworld' : 'title';
+    this.refreshExtraList();
+    // 가장 먼저 도전할 수 있는(아직 클리어하지 않은) 단계를 기본 선택
+    const firstOpen = this.ui.extraList.findIndex((it) => it.unlocked && !it.cleared);
+    this.ui.extraIdx = firstOpen >= 0 ? firstOpen : 0;
+    this.battle = null; this.dialogue = null; this.encFx = null; this.ending = null; this.gameover = null;
+    this.mode = 'extra';
+    this.audio.stopBgm();
+    this.audio.playBgm('title');
+    this.audio.sfx('select');
+  }
+
+  refreshExtraList() {
+    this.ui.extraList = EXTRA_STAGES.map((st) => ({
+      ...st,
+      unlocked: extraStageUnlocked(this.state, st.stage),
+      cleared: extraStageCleared(this.state, st.stage),
+    }));
+  }
+
+  updateExtraSelect(dt, edges) {
+    const n = EXTRA_STAGES.length;
+    for (const e of edges) {
+      if (e === 'up') { this.ui.extraIdx = (this.ui.extraIdx + n - 1) % n; this.audio.sfx('move'); }
+      else if (e === 'down') { this.ui.extraIdx = (this.ui.extraIdx + 1) % n; this.audio.sfx('move'); }
+      else if (e === 'cancel' || e === 'menu') {
+        this.audio.sfx('cancel');
+        if (this.extraFrom === 'overworld' && this.zone) {
+          this.mode = 'overworld';
+          this.audio.stopBgm();
+          this.audio.playBgm(this.zone.music);
+        } else {
+          this.goTitle('extra');
+        }
+        return;
+      } else if (e === 'confirm') {
+        const it = this.ui.extraList[this.ui.extraIdx];
+        if (!it || !it.unlocked) {
+          this.audio.sfx('cancel');
+          this.toast('🔒 이전 단계를 먼저 클리어해 주세요!');
+          continue;
+        }
+        this.beginExtraStage(it.stage);
+        return;
+      }
+    }
+  }
+
+  // 도전 단계 진입 — HP 전체 회복 + 회복 아이템이 하나도 없으면 기본 회복 아이템 지급
+  beginExtraStage(stage) {
+    if (!extraStageUnlocked(this.state, stage)) { this.audio.sfx('cancel'); return; }
+    const st = EXTRA_STAGES[stage - 1];
+    this.state.hp = this.state.maxHp;
+    const healKeys = ['honeybread', 'royaljelly', 'honeybrew', 'goldhoney'];
+    const healCnt = healKeys.reduce((sum, k) => sum + (this.state.items[k] || 0), 0);
+    if (healCnt === 0) {
+      this.giveItem('honeybread', 2);
+      this.giveItem('royaljelly', 1);
+    }
+    this.extraActiveStage = stage;
+    this.startBattle(st.enemyId, {});
+  }
+
+  finishExtraBattle(stage, res) {
+    const st = EXTRA_STAGES[stage - 1];
+    if (!st) { this.mode = 'overworld'; return; }
+    const cleared = res === 'spare' || res === 'kill';
+    if (!cleared) { this.refreshExtraList(); this.mode = 'extra'; return; }
+    this.state.flags[st.flag] = true;
+    this.state.extraProgress = Math.max(this.state.extraProgress || 0, stage);
+    this.state.cleared = true;
+    this.state.extraUnlocked = true;
+    this.state.flags[EXTRA_UNLOCK_FLAG] = true;
+    const isLast = stage >= EXTRA_STAGES.length;
+    if (isLast) this.state.flags[EXTRA_CHAMPION_FLAG] = true;
+    saveToStorage(safeStorage(), this.state);
+    this.audio.sfx('save');
+    if (isLast) {
+      this.startEnding('extra');
+      return;
+    }
+    const next = EXTRA_STAGES[stage];
+    this.refreshExtraList();
+    this.ui.extraIdx = stage; // 새로 열린 다음 단계를 바로 선택
+    this.mode = 'extra';
+    this.audio.stopBgm();
+    this.audio.playBgm('title');
+    this.toast(`🏆 ${stage}단계 클리어! ${next.stage}단계 「${next.name}」 해금!`);
   }
 
   // ── 전투 ──────────────────────────────────────────────────
@@ -653,8 +1009,13 @@ export class Game {
     this.mode = 'battle';
     this.dialogue = null;
     this.encFx = null;
-    this.audio.playBgm(b.enemy.boss ? 'boss' : 'battle');
+    this.audio.playBgm(b.enemy.bgm || (b.enemy.boss ? 'boss' : 'battle'));
     this.audio.sfx('start');
+    // 도전 3단계 보스 전용 등장 효과음 (여왕 Bee=royal / 신=thunder / 인피니티 + Bee=cosmic)
+    if (b.enemy.extra) {
+      const fxName = ['royal', 'thunder', 'cosmic'][b.enemy.extra - 1];
+      if (fxName) this.later(0.25, () => this.audio.sfx(fxName));
+    }
   }
 
   onBattleEvent(ev) {
@@ -732,9 +1093,9 @@ export class Game {
     } else if (b.phase === 'fight_fx') {
       if (b.phaseT >= 0.95) { B.battleAfterFight(b); this.battleShown = 0; this.blipAcc = 0; }
     } else if (b.phase === 'dodge') {
-      const held = this.input.held;
-      const mv = { x: (held.right ? 1 : 0) - (held.left ? 1 : 0), y: (held.down ? 1 : 0) - (held.up ? 1 : 0) };
-      B.battleStepDodge(b, dt, mv);
+      // 아날로그 조이스틱 360도 정밀 이동 + 키보드 방향키
+      const v = this.moveVector();
+      B.battleStepDodge(b, dt, { x: v.x, y: v.y });
     }
 
     if (b.phase === 'done') this.finishBattle();
@@ -748,12 +1109,16 @@ export class Game {
     B.battleApplyToState(b, this.state);
     if (b.lastReward && b.lastReward.lvUp > 0) this.later(0.1, () => this.audio.sfx('levelup'));
     const eid = b.enemyId;
+    const extraStage = b.enemy.extra || 0;
     this.battle = null;
     this.mode = 'overworld';
     this.encMeter = createEncounterMeter();
     this.encMeter.grace = ENC_MIN_DIST + ENC_STEP;
     this.zoneBannerT = 0;
-    this.updateCamera();
+    if (this.zone) this.updateCamera();
+
+    // 도전 단계 (EXTRA) 보스 — 클리어(격파 또는 자비) 시 다음 단계 해금 / 3단계는 완전 정복 엔딩
+    if (extraStage) { this.finishExtraBattle(extraStage, res); return; }
 
     if (eid === 'tutorial_fish') {
       if (res === 'spare' && !this.state.route) this.setRoute('pacifist');
@@ -767,6 +1132,9 @@ export class Game {
     } else if (eid === 'bee_final') {
       this.state.flags.final_done = true;
       this.state.flags.bee_spared = true;
+      this.state.cleared = true;
+      this.state.extraUnlocked = true;
+      this.state.flags[EXTRA_UNLOCK_FLAG] = true;
       const pl = this.player;
       this.state.x = pl.x; this.state.y = pl.y; this.state.dir = pl.dir;
       saveToStorage(safeStorage(), this.state);
@@ -775,6 +1143,9 @@ export class Game {
     } else if (eid === 'user') {
       this.state.flags.final_done = true;
       this.state.flags.user_killed = true;
+      this.state.cleared = true;
+      this.state.extraUnlocked = true;
+      this.state.flags[EXTRA_UNLOCK_FLAG] = true;
       const pl = this.player;
       this.state.x = pl.x; this.state.y = pl.y; this.state.dir = pl.dir;
       saveToStorage(safeStorage(), this.state);
@@ -820,17 +1191,30 @@ export class Game {
 
   // ── 엔딩 ──────────────────────────────────────────────────
   startEnding(type) {
-    const e = ENDINGS[type];
+    const e = type === 'extra' ? CHAMPION_ENDING : ENDINGS[type];
+    if (!e) return;
+    // 본편 엔딩(불살/몰살) 클리어 또는 도전 3단계 완전 정복 → 도전 단계 (EXTRA) 해금을 세이브에 기록
+    if (this.state) {
+      this.state.cleared = true;
+      this.state.extraUnlocked = true;
+      this.state.flags[EXTRA_UNLOCK_FLAG] = true;
+      if (type === 'extra') {
+        this.state.flags[EXTRA_CHAMPION_FLAG] = true;
+        this.state.extraProgress = EXTRA_STAGES.length;
+      }
+      saveToStorage(safeStorage(), this.state);
+    }
     this.ending = {
       type, title: e.title, lines: e.lines.slice(),
       idx: 0, shown: 0, done: false, phase: 'lines',
-      credits: CREDITS.slice(), creditShown: 0,
+      credits: (type === 'extra' ? e.credits : CREDITS).slice(), creditShown: 0,
     };
     this.mode = 'ending';
     this.battle = null;
     this.audio.stopBgm();
-    this.audio.playBgm(type === 'pacifist' ? 'victory' : 'gameover');
+    this.audio.playBgm(type === 'genocide' ? 'gameover' : 'victory');
     if (type === 'pacifist') this.audio.sfx('spare');
+    if (type === 'extra') { this.audio.sfx('champion'); this.later(0.5, () => this.audio.sfx('cosmic')); }
   }
 
   updateEnding(dt, edges) {
@@ -858,7 +1242,7 @@ export class Game {
       for (const ev of edges) {
         if (ev !== 'confirm' && ev !== 'cancel') continue;
         if (e.creditShown < e.credits.length) { e.creditShown = e.credits.length; this.audio.sfx('select'); }
-        else { this.ending = null; this.goTitle(); this.audio.sfx('select'); return; }
+        else { this.ending = null; this.goTitle(isExtraUnlocked(this.state) ? 'extra' : null); this.audio.sfx('select'); return; }
       }
     }
   }

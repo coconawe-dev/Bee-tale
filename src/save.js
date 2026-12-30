@@ -1,7 +1,7 @@
 // Bee-tale 세이브/로드 (순수 모듈 — storage 는 localStorage 또는 테스트용 mock)
-import { SAVE_KEY, SAVE_VERSION, statsForLv, ITEMS, levelForExp, EXP_TABLE } from './config.js?v=1';
-import { ZONES, tileAt, isSolidTile, mapWidth, mapHeight } from './maps.js?v=1';
-import { TILE } from './config.js?v=1';
+import { SAVE_KEY, SAVE_VERSION, statsForLv, statsForChar, charFor, CHARACTER_IDS, ITEMS, levelForExp, EXP_TABLE, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG } from './config.js?v=2';
+import { ZONES, tileAt, isSolidTile, mapWidth, mapHeight } from './maps.js?v=2';
+import { TILE } from './config.js?v=2';
 
 export const DIRS = ['down', 'left', 'right', 'up'];
 
@@ -17,8 +17,40 @@ export function defaultSave() {
     items: {},
     flags: {},
     route: null, // 'pacifist' (불살모드) | 'genocide' (몰살모드) | null (미정)
+    char: 'knit', // 플레이어 캐릭터 id (기본: 노란 니트 아이)
+    cleared: false,        // 본편 엔딩(불살/몰살 중 하나)을 클리어했는지
+    extraUnlocked: false,  // 도전 단계 (EXTRA) 해금 여부 — 엔딩 클리어 시 true
+    extraProgress: 0,      // 도전 단계 최고 클리어 단계 (0~3)
     playT: 0,
   };
+}
+
+// ── 도전 단계 (EXTRA) 해금/진행 판정 헬퍼 ──────────────────────────
+export function isExtraUnlocked(save) {
+  if (!save) return false;
+  const f = save.flags || {};
+  return !!(save.extraUnlocked || save.cleared || f.final_done || f[EXTRA_UNLOCK_FLAG] || f.bee_spared || f.user_killed);
+}
+
+export function extraStageCleared(save, stage) {
+  if (!save || !isExtraUnlocked(save)) return false;
+  const f = save.flags || {};
+  const st = EXTRA_STAGES[stage - 1];
+  if (!st) return false;
+  return !!(f[st.flag] || (save.extraProgress || 0) >= stage);
+}
+
+export function extraStageUnlocked(save, stage) {
+  if (!isExtraUnlocked(save)) return false;
+  if (stage <= 1) return true;
+  return extraStageCleared(save, stage - 1);
+}
+
+export function extraProgressOf(save) {
+  if (!isExtraUnlocked(save)) return 0;
+  let n = 0;
+  for (const st of EXTRA_STAGES) if (extraStageCleared(save, st.stage)) n = st.stage;
+  return n;
 }
 
 function isWalkableTile(zone, px, py) {
@@ -45,11 +77,13 @@ export function sanitizeSave(raw) {
     else return null;
   }
   out.dir = DIRS.includes(raw.dir) ? raw.dir : 'down';
+  // 플레이어 캐릭터 (모르는 값이면 기본 '노란 니트 아이')
+  out.char = CHARACTER_IDS.includes(raw.char) ? raw.char : 'knit';
 
   out.exp = Math.max(0, Math.floor(num(raw.exp, 0)));
   const maxLvByExp = levelForExp(out.exp);
   out.lv = Math.max(1, Math.min(EXP_TABLE.length, Math.floor(num(raw.lv, maxLvByExp)), maxLvByExp));
-  const st = statsForLv(out.lv);
+  const st = statsForChar(out.char, out.lv);
   out.maxHp = st.maxHp;
   out.atk = st.atk;
   out.hp = Math.max(1, Math.min(out.maxHp, Math.floor(num(raw.hp, out.maxHp))));
@@ -73,6 +107,28 @@ export function sanitizeSave(raw) {
   }
   out.route = ['pacifist', 'genocide'].includes(raw.route) ? raw.route : (['pacifist', 'genocide'].includes(out.flags.route) ? out.flags.route : null);
   if (out.route) out.flags.route = out.route;
+
+  // 도전 단계 (EXTRA) 해금 — 본편 엔딩을 깼거나(cleared/extraUnlocked/final_done) 해금 플래그가 있으면 자동 반영
+  const unlocked = !!(raw.cleared || raw.extraUnlocked || out.flags.final_done || out.flags[EXTRA_UNLOCK_FLAG] || out.flags.bee_spared || out.flags.user_killed);
+  out.cleared = unlocked;
+  out.extraUnlocked = unlocked;
+  if (unlocked) out.flags[EXTRA_UNLOCK_FLAG] = true;
+  // 단계별 클리어 플래그 (순차 진행 보정)
+  let prog = 0;
+  for (const st of EXTRA_STAGES) if (out.flags[st.flag] === true) prog = Math.max(prog, st.stage);
+  if (Array.isArray(raw.extraCleared)) {
+    for (const n of raw.extraCleared) if (Number.isInteger(n) && n >= 1 && n <= EXTRA_STAGES.length) prog = Math.max(prog, n);
+  }
+  if (typeof raw.extraProgress === 'number' && Number.isFinite(raw.extraProgress)) {
+    prog = Math.max(prog, Math.max(0, Math.min(EXTRA_STAGES.length, Math.floor(raw.extraProgress))));
+  }
+  if (unlocked) {
+    for (const st of EXTRA_STAGES) if (st.stage <= prog) out.flags[st.flag] = true;
+    if (prog >= EXTRA_STAGES.length) out.flags[EXTRA_CHAMPION_FLAG] = true;
+    out.extraProgress = prog;
+  } else {
+    out.extraProgress = 0;
+  }
   out.version = SAVE_VERSION;
   return out;
 }

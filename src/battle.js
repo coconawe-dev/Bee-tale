@@ -1,8 +1,8 @@
 // Bee-tale 전투 상태 머신 (순수 모듈 — 렌더/오디오 없이 동작, Node 테스트 가능)
 import {
-  ENEMIES, ITEMS, HEART_SPEED, HEART_R, INVULN_TIME, DODGE_CY, EXP_TABLE, statsForLv, BOX,
-} from './config.js?v=1';
-import { PATTERNS, NON_HAZARD, advanceTimed, timedExpired } from './patterns.js?v=1';
+  ENEMIES, ITEMS, HEART_SPEED, HEART_R, INVULN_TIME, DODGE_CY, EXP_TABLE, statsForLv, statsForChar, charFor, BOX,
+} from './config.js?v=2';
+import { PATTERNS, NON_HAZARD, advanceTimed, timedExpired } from './patterns.js?v=2';
 
 export const COMMANDS = ['fight', 'act', 'item', 'mercy'];
 
@@ -33,14 +33,19 @@ export function createBattle(player, enemyId, opts = {}) {
   const def = ENEMIES[enemyId];
   if (!def) throw new Error('unknown enemy: ' + enemyId);
   const seed = (opts.seed ?? Math.floor(Math.random() * 1e9)) >>> 0;
+  // 플레이어 캐릭터별 고유 능력치 (하트 이동 속도 · 피적 무적 시간 · 방어 · 회복 효율 · ATK)
+  const ch = charFor(player.char);
+  const mods = ch.mods;
+  const baseAtk = player.atk;
   const b = {
     seed, rng: mulberry32(seed),
     enemyId, enemy: def,
     hp: def.hp, maxHp: def.hp,
     player: {
       lv: player.lv, exp: player.exp,
-      hp: Math.min(player.hp, player.maxHp), maxHp: player.maxHp, atk: player.atk,
+      hp: Math.min(player.hp, player.maxHp), maxHp: player.maxHp, atk: baseAtk,
       gold: player.gold || 0, items: { ...(player.items || {}) },
+      char: ch.id, speed: mods.speed, invuln: INVULN_TIME * mods.invuln, heal: mods.heal, def: mods.def,
     },
     phase: 'msg', msgs: def.introLines ? def.introLines.slice() : [def.intro], msgDone: false, after: 'menu', phaseT: 0,
     result: null, turn: 0,
@@ -187,7 +192,8 @@ export function battleUseItem(b, itemId) {
   b.player.items[itemId] = cnt - 1;
   if (b.player.items[itemId] <= 0) delete b.player.items[itemId];
   const before = b.player.hp;
-  b.player.hp = Math.min(b.player.maxHp, b.player.hp + it.heal);
+  const healAmt = Math.max(1, Math.round(it.heal * (b.player.heal || 1)));
+  b.player.hp = Math.min(b.player.maxHp, b.player.hp + healAmt);
   const healed = b.player.hp - before;
   emit(b, 'heal', { itemId, healed });
   setMsgs(b, [`* ${it.name}을(를) 사용했어요. HP를 ${healed} 회복했어요!`], 'enemy_turn');
@@ -272,7 +278,7 @@ function applyKill(b) {
   let gained = 0;
   while (b.player.lv < EXP_TABLE.length && b.player.exp >= EXP_TABLE[b.player.lv]) {
     b.player.lv += 1; gained++;
-    const st = statsForLv(b.player.lv);
+    const st = statsForChar(b.player.char, b.player.lv);
     b.player.maxHp = st.maxHp; b.player.atk = st.atk; b.player.hp = st.maxHp;
     lvMsgs.push(`* LV이 ${b.player.lv}이 되었어요! (최대 HP ${st.maxHp}, ATK ${st.atk})`);
   }
@@ -325,6 +331,9 @@ export function enemyDamage(b) {
   let dmg = b.enemy.atk;
   if (b.enemy.final && !b.enemy.cycle && enemyPhase(b) >= 3) dmg += 1;
   if (b.spareable && !b.enemy.unsaveable) dmg = Math.max(1, dmg - 1);
+  // 캐릭터 고유 방어 (기사는 -1 → 더 아프고, 궁수는 +1 → 덜 아프다)
+  const pdef = b.player.def || 0;
+  if (pdef !== 0) dmg = Math.max(1, dmg - pdef);
   return dmg;
 }
 
@@ -381,7 +390,7 @@ function bulletOut(bl, box) {
 export function hitPlayer(b, dmg) {
   const d = b.dodge;
   b.player.hp = Math.max(0, b.player.hp - dmg);
-  if (d) { d.invuln = INVULN_TIME; d.hitFlash = 0.3; d.hits++; }
+  if (d) { d.invuln = b.player.invuln || INVULN_TIME; d.hitFlash = 0.3; d.hits++; }
   emit(b, 'hurt', { dmg });
 }
 
@@ -397,8 +406,9 @@ export function battleStepDodge(b, dt, mv = { x: 0, y: 0 }) {
   let mx = mv.x || 0, my = mv.y || 0;
   const m = Math.hypot(mx, my);
   if (m > 1) { mx /= m; my /= m; }
-  d.x = Math.max(d.box.x + d.r, Math.min(d.box.x + d.box.w - d.r, d.x + mx * HEART_SPEED * dt));
-  d.y = Math.max(d.box.y + d.r, Math.min(d.box.y + d.box.h - d.r, d.y + my * HEART_SPEED * dt));
+  const hs = HEART_SPEED * (b.player.speed || 1);
+  d.x = Math.max(d.box.x + d.r, Math.min(d.box.x + d.box.w - d.r, d.x + mx * hs * dt));
+  d.y = Math.max(d.box.y + d.r, Math.min(d.box.y + d.box.h - d.r, d.y + my * hs * dt));
 
   PATTERNS[d.pattern].update(d, dt, d.t, b.rng);
   advanceTimed(d, dt);

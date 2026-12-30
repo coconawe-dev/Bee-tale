@@ -8,7 +8,7 @@ export const INTRO_LINES = OPENING_LINES;
 // NPC 대화 — talk(flags) 는 { lines, give?, setFlag?, action? } 반환
 export const NPCS = {
   arom: {
-    name: '꽃벌 아롬', sprite: 'arom',
+    name: '꽃지기 아롬', sprite: 'arom',
     talk(flags) {
       if (!flags.arom_gift) {
         return {
@@ -16,41 +16,41 @@ export const NPCS = {
           give: { item: 'honeybread', count: 2 },
           lines: [
             '앗, 깨어났구나! 포탈을 타고 떨어진 아이야?',
-            '여긴 시작의 꽃밭 입구야. 동쪽으로 쭉 가면 마지막 복도가 나와.',
+            '여긴 고대 유적의 정원 입구야. 동쪽으로 쭉 가면 황금빛 심판의 복도가 나와.',
             '앞에서 어떤 물고기 녀석이 널 기다리고 있을 거야.\n그 녀석이 게임 하는 법을 알려 줄 거야!',
             '기억해: 싸우고 싶으면 FIGHT, 살려 주고 싶으면 MERCY!\n어떤 선택이든 네 마음대로야.',
-            '자, 꿀빵 두 개 챙겨 가!',
+            '자, 따뜻한 빵 두 개 챙겨 가!',
           ],
         };
       }
-      if (flags.route === 'pacifist') return { lines: ['불살모드구나… 따뜻한 길을 걷고 있네.', '마지막 복도의 Bee도 분명 마음을 열 거야.'] };
+      if (flags.route === 'pacifist') return { lines: ['불살모드구나… 따뜻한 길을 걷고 있네.', '심판의 복도의 Bee도 분명 마음을 열 거야.'] };
       if (flags.route === 'genocide') return { lines: ['…몰살모드라니. 차가운 길이네.', '그래도 마지막까지 네 선택을 응원할게.'] };
-      return { lines: ['황금 꽃 앞에서 Z를 누르면 여정을 기록할 수 있어.', '꽃이 가슴을 따뜻하게 채워 줄 거야.'] };
+      return { lines: ['빛나는 꽃 앞에서 Z를 누르면 여정을 기록할 수 있어.', '꽃이 가슴을 따뜻하게 채워 줄 거야.'] };
     },
   },
 
   jangdol: {
-    name: '장수 풍뎅이 장돌', sprite: 'jangdol',
+    name: '잡화상 장돌', sprite: 'jangdol',
     talk() {
       return {
         action: 'shop',
-        lines: ['어서 오세요! 벌집 마을 최고의 꿀가게, 장돌 상회입니다!', '오늘도 달콤한 게 잔뜩 들어왔지요!'],
+        lines: ['어서 오세요! 지하 마을의 잡화점, 장돌 상회입니다!', '여행에 필요한 물건들이 잔뜩 들어왔지요!'],
       };
     },
   },
 
   monggeul: {
-    name: '꿀탕 관리인 몽글', sprite: 'monggeul',
+    name: '샘터지기 몽글', sprite: 'monggeul',
     talk() {
       return {
         action: 'heal',
-        lines: ['어머, 어서 오렴. 꿀탕에 한번 들어갔다 가려무나.', '* 꿀탕에 몸을 담갔어요. 온몸이 따뜻해지고 HP가 가득 찼어요!'],
+        lines: ['어머, 어서 오렴. 회복 샘에 한번 몸을 담갔다 가려무나.', '* 회복 샘에 몸을 담갔어요. 온몸이 따뜻해지고 HP가 가득 찼어요!'],
       };
     },
   },
 
   kongi: {
-    name: '꼬마벌 콩이', sprite: 'kongi',
+    name: '꼬마 주민 콩이', sprite: 'kongi',
     talk(flags) {
       if (flags.final_done && flags.bee_spared) return { lines: ['Bee가 웃었대!! 나도 만나 보고 싶어!', '지우 형 최고!!'] };
       if (flags.final_done && flags.user_killed) return { lines: ['마지막 복도가 조용해졌대…', '무서운 꿈을 꿨어…'] };
@@ -65,29 +65,30 @@ export const NPCS = {
   },
 
   wing: {
-    name: '사서 나비 날개', sprite: 'wing',
+    name: '기록지기 나래', sprite: 'wing',
     talk(flags) {
       if (flags.final_done && flags.bee_spared) return { lines: ['기록에 새 장이 추가되었어요.', '「불살모드 — 마음을 이긴 자, 봄을 가져오다」'] };
       if (flags.final_done && flags.user_killed) return { lines: ['기록이 무거워졌어요…', '「몰살모드 — 칼로 이긴 자, 겨울을 남기다」'] };
       return {
         lines: [
-          '벌레 왕국의 기록에 이런 말이 있어요.',
+          '기록지기 나래가 낡은 책장을 넘기며 말했어요.',
+          '기록에 이런 말이 있어요.',
           '"마음으로 이기면 봄이 오고, 칼로 이기면 겨울이 온다."',
           '첫 선택이 네 길을 정한대. 불살이냐, 몰살이냐.',
-          '바깥 회랑 중간에는 대방어가 길을 지키고 있어요.\n말수는 없지만 마음은 따뜻한 친구란다.',
+          '푸른 바람의 길 중간에는 대방어가 길을 지키고 있어요.\n말수는 없지만 마음은 따뜻한 친구란다.',
         ],
       };
     },
   },
 
   guard: {
-    name: '수비대원 딱순', sprite: 'guard',
+    name: '길잡이 딱순', sprite: 'guard',
     talk(flags) {
       if (flags.final_done && flags.bee_spared) return { lines: ['저 멀리서 Bee가 웃는 소리가 들려온다… 정말 오랜만이군.'] };
       if (flags.final_done && flags.user_killed) return { lines: ['…마지막 복도에 아무도 남지 않았어. 무슨 일이 있었던 거지?'] };
       return {
         lines: [
-          '앞은 마지막 복도로 가는 바깥 회랑이다.',
+          '앞은 푸른 바람의 길로 가는 석조 다리다.',
           '중간에 대방어가 길을 지키고 있지. 녀석은 말이 없어.\n딱 한마디, "뭘봐" 라고 하지. 하하.',
           '살려서 지나갈 수도, 쓰러뜨리고 지나갈 수도 있다.',
         ],
@@ -140,11 +141,48 @@ export const ENDINGS = {
 export const CREDITS = [
   '🐝 BEE-TALE 💛',
   '만든 이 : 지우 & 피클',
-  '꽃벌 아롬 · 장수 풍뎅이 장돌 · 꿀탕 관리인 몽글',
-  '꼬마벌 콩이 · 사서 나비 날개 · 수비대원 딱순',
+  '꽃지기 아롬 · 잡화상 장돌 · 샘터지기 몽글',
+  '꼬마 주민 콩이 · 기록지기 나래 · 길잡이 딱순',
   '몹1 : 프록 · 날파리 · 아이스 고블린 · 파이어 고블린',
   '중간보스 : 대방어',
   '불살모드 최종보스 : Bee',
   '몰살모드 최종보스 : 간고등어,대방어 사용자',
   '그리고 — 이 이야기를 함께 걸어 준 당신에게 💛',
 ];
+
+// ── 도전 단계 (EXTRA) — 본편 엔딩 클리어 후 열리는 3단계 보스 러시 ─────────
+export const EXTRA_UNLOCK_NOTICE = {
+  title: '👑 도전 단계 (EXTRA) 해금!',
+  lines: [
+    '본편 엔딩을 클리어했어요!',
+    '타이틀과 메뉴의 「도전 단계 (EXTRA)」가 열렸습니다!',
+  ],
+  hint: '여왕 Bee → BEE game의 신 → 인피니티 + Bee 에 차례로 도전해 보세요!',
+};
+
+export const EXTRA_CLEAR_LINES = {
+  1: ['* 1단계 「여왕 Bee」 클리어!', '* 황금 왕관이 길을 비켜 주며 2단계 「BEE game의 신」이 열렸어요!'],
+  2: ['* 2단계 「BEE game의 신」 클리어!', '* 붉은 헤일로가 빛나며 최종 3단계 「인피니티 + Bee」가 열렸어요!'],
+};
+
+// 3단계까지 모두 클리어했을 때의 완전 정복 축하 엔딩 + 칭호/배지
+export const CHAMPION_ENDING = {
+  title: '완전 정복 — 인피니티 ++ 마스터',
+  badge: '🏆 인피니티 ++ 마스터',
+  lines: [
+    '인피니티 + Bee의 거대한 쌍뿔이 스르르 빛으로 흩어졌어요.',
+    '"∞ …무한의 끝에 네가 서 있구나. 이 게임의 진짜 주인은… 너였어."',
+    '여왕 Bee · BEE game의 신 · 인피니티 + Bee — 세 도전을 모두 정복했어요!',
+    '이제 황금 꽃밭부터 마지막 복도, 그리고 무한의 너머까지\n모든 길이 지우 님의 발자국으로 빛나고 있답니다.',
+    '👑 칭호 획득: 「인피니티 ++ 마스터」 — Bee-tale 완전 정복! 🐝✨',
+  ],
+  credits: [
+    '🐝 BEE-TALE 💛 — 완전 정복 기념 크레딧',
+    '본편 : 불살모드 Bee · 몰살모드 간고등어,대방어 사용자',
+    '도전 1단계 : 여왕 Bee 👑',
+    '도전 2단계 : BEE game의 신 ⚡',
+    '도전 3단계 : 인피니티 + Bee ∞',
+    '세 도전을 모두 정복한 진정한 마스터 : 지우 & 피클',
+    '그리고 — 이 무한한 여정을 끝까지 함께 걸어 준 당신에게 💛',
+  ],
+};
