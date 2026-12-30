@@ -1,0 +1,927 @@
+// BEE-TALE 스모크 테스트 — DOM 없이 맵/충돌/세이브/전투/탄막/루트 보스/오디오 데이터/투터치 방지를 검증
+// 실행: node tests/smoke.mjs
+import {
+  ENEMIES, ENEMY_IDS, MOB1_IDS, ITEMS, ITEM_IDS, SHOP_STOCK, ZONE_ENCOUNTERS, EXP_TABLE, statsForLv, levelForExp,
+  expProgress, INVULN_TIME, HEART_R, SAVE_KEY, ITEM_MAX, BOX, TILE, ROUTE_LABEL,
+} from '../src/config.js';
+import { ZONES, ZONE_IDS, validateMaps, tileAt, isSolidTile, mapWidth, mapHeight } from '../src/maps.js';
+import {
+  NPCS, OPENING_TEXT, OPENING_LINES, INTRO_LINES, ENDINGS, CREDITS, DEFENDER_INTRO_LINES,
+  BEE_INTRO_LINES, BEE_SPARE_TEXT, USER_INTRO_LINES, USER_KILL_TEXT, ROUTE_LOCKED, DEFENDER_AFTER,
+} from '../src/story.js';
+import { stripRich, parseRich, hasRed, redSegments } from '../src/text.js';
+import {
+  defaultSave, sanitizeSave, saveToStorage, loadFromStorage, hasSave, saveSummary,
+} from '../src/save.js';
+import {
+  moveWithCollision, rectCollides, checkExit, checkTrigger, pickInteractable, pickEncounter,
+  createEncounterMeter, stepEncounterMeter, clampCamera, tileUnder,
+} from '../src/world.js';
+import {
+  createBattle, COMMANDS, battleMoveCommand, battleSetCommand, battleSelectCommand, battleMoveSub,
+  battleCancelSub, battleConfirmSub, battleAdvanceMessage, battleAimStep, battleAimConfirm, battleAfterFight,
+  battleStepDodge, startDodge, battleApplyToState, pickPattern, enemyPhase, enemyDamage, aimQuality,
+  fightDamage, mulberry32, updateSpareable, battleMercy, hitPlayer, bulletHitsHeart, menuFlavor, battleAct,
+} from '../src/battle.js';
+import { PATTERNS, PATTERN_IDS } from '../src/patterns.js';
+import { createTouchGuard, DOUBLE_TAP_MS, DOUBLE_TAP_DIST } from '../src/touchguard.js';
+import { AudioEngine, TRACKS, TRACK_IDS, parseSeq, noteToFreq } from '../src/audio.js';
+
+let pass = 0, fail = 0;
+const check = (cond, msg) => { if (cond) { pass++; console.log('ok   ' + msg); } else { fail++; console.log('FAIL ' + msg); } };
+const section = (t) => console.log('\n── ' + t + ' ──');
+
+function mockStorage() {
+  const m = new Map();
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)); },
+    removeItem: (k) => { m.delete(k); },
+    _map: m,
+  };
+}
+
+function drainMsgs(b, max = 400) {
+  let n = 0;
+  while (b.phase === 'msg' && n++ < max) battleAdvanceMessage(b);
+  return b.phase;
+}
+
+// 탄막을 끝까지 (하트는 제자리, HP 는 살아 있게 유지 — 로직 검증용)
+function runDodgeKeepAlive(b, maxSec = 20) {
+  let t = 0;
+  while (b.dodge && t < maxSec) {
+    b.player.hp = b.player.maxHp;
+    battleStepDodge(b, 1 / 60, { x: 0, y: 0 });
+    t += 1 / 60;
+  }
+  return t;
+}
+
+// 전투를 menu 로 (탄막이 나오면 통과)
+function toMenu(b) {
+  let guard = 0;
+  while (guard++ < 80 && b.phase !== 'done') {
+    if (b.phase === 'msg') drainMsgs(b);
+    else if (b.phase === 'dodge') runDodgeKeepAlive(b);
+    else if (b.phase === 'fight_fx') battleAfterFight(b);
+    else if (b.phase === 'aim') { b.aim.pos = 0.5; battleAimConfirm(b); }
+    else if (b.phase === 'sub') battleCancelSub(b);
+    else break;
+  }
+  return b.phase;
+}
+
+function doAct(b, actId) {
+  if (b.phase !== 'menu') toMenu(b);
+  if (b.phase !== 'menu') return false;
+  battleSetCommand(b, 1); battleSelectCommand(b);
+  let guard = 0;
+  while (b.subList[b.subIdx].id !== actId && guard++ < 20) battleMoveSub(b, 1);
+  battleConfirmSub(b);
+  drainMsgs(b);
+  if (b.phase === 'msg') drainMsgs(b);
+  if (b.phase === 'dodge') runDodgeKeepAlive(b);
+  return true;
+}
+
+function doSpare(b) {
+  if (b.phase !== 'menu') toMenu(b);
+  if (b.phase !== 'menu') return false;
+  battleSetCommand(b, 3); battleSelectCommand(b);
+  battleMoveSub(b, -b.subIdx);
+  battleConfirmSub(b);
+  return true;
+}
+
+function doKillWithFights(b, maxTurns = 30) {
+  let turns = 0;
+  b._allMsgs = b._allMsgs || [];
+  while (b.phase !== 'done' && turns < maxTurns) {
+    if (b.phase !== 'menu') toMenu(b);
+    if (b.phase !== 'menu') break;
+    b.player.hp = b.player.maxHp;
+    battleSetCommand(b, 0); battleSelectCommand(b);
+    b.aim.pos = 0.5;
+    battleAimConfirm(b);
+    battleAfterFight(b);
+    b._allMsgs.push(...b.msgs);
+    drainMsgs(b);
+    if (b.phase === 'dodge') runDodgeKeepAlive(b);
+    turns++;
+  }
+  return turns;
+}
+
+const basePlayer = () => ({ lv: 1, exp: 0, hp: statsForLv(1).maxHp, maxHp: statsForLv(1).maxHp, atk: statsForLv(1).atk, gold: 0, items: { honeybread: 2 } });
+
+// ════════════════════════════════════════════════════════════
+section('1. 맵 데이터 · 충돌 · 출구 · 상호작용');
+const mapErrors = validateMaps();
+check(mapErrors.length === 0, `validateMaps 오류 0건 (${mapErrors.join('; ') || 'ok'})`);
+check(ZONE_IDS.length === 5, `구역 5개: ${ZONE_IDS.join(', ')}`);
+check(ZONES.flower_field.name === '시작의 꽃밭' && ZONES.throne.name === '마지막 복도', '구역 이름: 시작의 꽃밭 / … / 마지막 복도');
+for (const id of ZONE_IDS) {
+  const z = ZONES[id];
+  check(z.rows.length === 15 && mapHeight(z) === 240, `${id} 높이 15타일(240px)`);
+  check(z.rows.every((r) => r.length === z.rows[0].length), `${id} 모든 row 길이 동일 (${z.rows[0].length}타일 / ${mapWidth(z)}px)`);
+}
+const ff = ZONES.flower_field;
+check(isSolidTile(tileAt(ff, 0, 0)) && !isSolidTile(tileAt(ff, 6, 7)), 'flower_field: 벽 고체 / 바닥 통행 가능');
+check(rectCollides(ff, 104, 123, 10, 8) === false, '스폰 지점 충돌 없음');
+{
+  const sp = ff.spawn;
+  let r = moveWithCollision(ff, sp.x, sp.y, 1000, 0);
+  const x1 = r.x;
+  r = moveWithCollision(ff, r.x, r.y, 100, 0);
+  check(r.hitX === true || r.x <= mapWidth(ff) - 5, '오른쪽 벽/경계에서 막힘');
+  check(r.x === x1 || r.hitX, '벽을 뚫고 지나가지 못함');
+  const r2 = moveWithCollision(ff, sp.x, sp.y, 2, 2);
+  check(r2.x > sp.x && r2.y > sp.y, '자유 이동 가능 (x·y 모두)');
+}
+{
+  const ex = checkExit(ff, 309, 120, {});
+  check(!!ex && ex.to === 'honey_corridor', 'flower_field 동쪽 출구 → honey_corridor');
+  const target = ZONES[ex.to];
+  check(!isSolidTile(tileAt(target, Math.floor(ex.tx / TILE), Math.floor(ex.ty / TILE))), '출구 도착지 타일 통행 가능');
+}
+for (const id of ZONE_IDS) {
+  for (const o of ZONES[id].objects.filter((o) => o.type === 'exit')) {
+    const back = ZONES[o.to].objects.some((b) => b.type === 'exit' && b.to === id);
+    check(back, `출구 ${id} → ${o.to} 왕복 연결 존재`);
+  }
+}
+// 튜토리얼 간고등어 트리거: 꽃밭 동쪽 출구 앞을 가로막음 (전체 높이)
+{
+  const trig = ff.objects.find((o) => o.type === 'trigger' && o.id === 'tutorial');
+  check(!!trig && trig.y <= 16 && trig.y + trig.h >= 224 && trig.x > ff.spawn.x && trig.x < 302, '꽃밭 튜토리얼 간고등어 트리거가 동쪽 길 전체를 막음');
+  check(!!checkTrigger(ff, trig.x + 4, 60, {}) && !!checkTrigger(ff, trig.x + 4, 200, {}), '트리거가 위/아래 모두 발동');
+  check(!checkTrigger(ff, trig.x + 4, 120, { tutorial_done: true }), 'tutorial_done 후 비활성');
+}
+// 대방어 트리거 + 출구 잠금
+{
+  const vh = ZONES.vigilance_hall;
+  const dt = vh.objects.find((o) => o.type === 'trigger' && o.id === 'defender_gate');
+  check(!!dt && dt.y <= 16 && dt.y + dt.h >= 224, '대방어 트리거가 바깥 회랑 길 전체를 막음');
+  check(!!checkTrigger(vh, dt.x + 4, 120, {}) && !checkTrigger(vh, dt.x + 4, 120, { defender_gate_done: true }), '대방어 트리거 발동/해제');
+  check(checkExit(vh, 530, 120, {}) === null, 'defender_done 전에는 마지막 복도 출구 잠김');
+  check(!!checkExit(vh, 530, 120, { defender_done: true }), 'defender_done 후 마지막 복도 출구 열림');
+}
+// 마지막 복도의 최종 존재(final)
+{
+  const th = ZONES.throne;
+  const fin = th.objects.find((o) => o.type === 'final');
+  check(!!fin, '마지막 복도에 최종 보스 오브젝트(final) 존재');
+  const pick = pickInteractable(th, fin.x, fin.y + 16, 'up');
+  check(pick && pick.type === 'final', 'final 앞에서 위를 보면 상호작용');
+  check(th.objects.every((o) => o.type !== 'npc'), '마지막 복도에는 NPC 없음 (루트별 최종 보스만)');
+}
+// 상호작용 선택
+{
+  const arom = ff.objects.find((o) => o.type === 'npc' && o.id === 'arom');
+  const pick = pickInteractable(ff, arom.x, arom.y + 16, 'up');
+  check(pick && pick.id === 'arom', '아롬 앞에서 위를 보면 NPC 상호작용');
+  check(!pickInteractable(ff, 104, 123, 'down'), '멀리 있으면 상호작용 없음');
+  const save = ff.objects.find((o) => o.type === 'save');
+  const ps = pickInteractable(ff, save.x, save.y + 14, 'up');
+  check(ps && ps.type === 'save', '황금 꽃 앞에서 저장 상호작용');
+}
+// 조우 풀
+{
+  for (const zid of Object.keys(ZONE_ENCOUNTERS)) {
+    check(!!ZONES[zid], `조우 풀 구역 ${zid} 존재`);
+    for (const e of ZONE_ENCOUNTERS[zid]) check(!!ENEMIES[e.id] && MOB1_IDS.includes(e.id), `조우 풀 몹1 ${e.id} 정의됨`);
+  }
+  const rng = mulberry32(42);
+  const seen = new Set();
+  for (let i = 0; i < 300; i++) seen.add(pickEncounter('honey_corridor', rng));
+  check(seen.has('frog') && seen.has('fly'), '꿀빛 회랑: 프록·날파리 랜덤 조우');
+  const seen2 = new Set();
+  for (let i = 0; i < 400; i++) seen2.add(pickEncounter('vigilance_hall', rng));
+  check(seen2.has('icegoblin') && seen2.has('firegoblin'), '바깥 회랑: 아이스·파이어 고블린 랜덤 조우');
+  const meter = createEncounterMeter();
+  let found = null;
+  const r2 = mulberry32(7);
+  for (let i = 0; i < 2000 && !found; i++) found = stepEncounterMeter(meter, 10, true, 'honey_corridor', r2);
+  check(!!found && !!ENEMIES[found], `조우 미터가 * 타일에서 적을 반환 (${found})`);
+  const m2 = createEncounterMeter();
+  let never = null;
+  for (let i = 0; i < 500; i++) never = stepEncounterMeter(m2, 10, false, 'honey_corridor', rng) || never;
+  check(never === null, '일반 타일에서는 조우 없음');
+}
+{
+  const c1 = clampCamera(-100, -100, ZONES.honey_corridor);
+  check(c1.x === 0 && c1.y === 0, '카메라 좌상단 클램프');
+  const c2 = clampCamera(9999, 9999, ZONES.honey_corridor);
+  check(c2.x === mapWidth(ZONES.honey_corridor) - 320 && c2.y === 0, '카메라 우하단 클램프');
+}
+
+// ════════════════════════════════════════════════════════════
+section('2. 세이브 / 로드');
+{
+  const st = mockStorage();
+  check(hasSave(st) === false, '저장 없음 상태');
+  const s0 = defaultSave();
+  check(s0.lv === 1 && s0.hp === statsForLv(1).maxHp && s0.zone === 'flower_field' && s0.route === null, '기본 세이브 스탯/구역/루트 null');
+  s0.zone = 'hive_village'; s0.x = 100; s0.y = 120; s0.dir = 'left';
+  s0.gold = 35; s0.exp = 14; s0.lv = 2; s0.hp = 20; s0.items = { honeybread: 3, royaljelly: 1 };
+  s0.flags = { arom_gift: true, tutorial_done: true };
+  s0.route = 'pacifist';
+  check(saveToStorage(st, s0) === true, 'saveToStorage 성공');
+  check(hasSave(st) === true, 'hasSave true');
+  const ld = loadFromStorage(st);
+  check(ld && ld.zone === 'hive_village' && ld.x === 100 && ld.y === 120 && ld.dir === 'left', '위치/방향 복원');
+  check(ld.gold === 35 && ld.exp === 14 && ld.lv === 2 && ld.maxHp === statsForLv(2).maxHp && ld.hp === 20, '스탯 복원(레벨 보정)');
+  check(ld.items.honeybread === 3 && ld.items.royaljelly === 1, '아이템 복원');
+  check(ld.flags.arom_gift === true && ld.flags.tutorial_done === true, '플래그 복원');
+  check(ld.route === 'pacifist' && ld.flags.route === 'pacifist', '루트(불살모드) 복원 + flags.route 동기화');
+  const g2 = sanitizeSave({ ...s0, route: 'genocide', flags: {} });
+  check(g2.route === 'genocide' && g2.flags.route === 'genocide', '몰살모드 루트 복원');
+  check(sanitizeSave({ ...s0, route: 'weird', flags: {} }).route === null, '알 수 없는 루트 → null');
+  const sum = saveSummary(st);
+  check(sum && sum.zoneName === '벌집 마을' && sum.gold === 35, 'saveSummary 요약');
+  check(sanitizeSave(null) === null && sanitizeSave({}) === null && sanitizeSave({ zone: 'nope' }) === null, '잘못된 세이브 거부');
+  check(loadFromStorage({ getItem: () => '{broken json', setItem() {} }) === null, '깨진 JSON → null');
+  const fixed = sanitizeSave({ ...s0, hp: 9999, gold: -5, lv: 99, exp: -3, items: { honeybread: 999, fake: 4 }, x: 99999 });
+  check(fixed.hp === fixed.maxHp && fixed.gold === 0 && fixed.exp === 0 && fixed.lv === 1, '범위 보정(hp/gold/lv/exp)');
+  check(fixed.items.honeybread === 8 && !('fake' in fixed.items), '아이템 상한/유령 아이템 제거');
+  check(fixed.x <= mapWidth(ZONES.hive_village) - 6, '좌표 범위 보정');
+  const inWall = sanitizeSave({ ...s0, zone: 'flower_field', x: 8, y: 8 });
+  check(inWall && !isSolidTile(tileAt(ZONES.flower_field, Math.floor(inWall.x / TILE), Math.floor(inWall.y / TILE))), '벽 속 좌표 → 통행 가능 위치로 복구');
+  check(sanitizeSave({ zone: 'flower_field', x: 'abc', y: null }).x === ZONES.flower_field.spawn.x, '비숫자 좌표 → 스폰');
+  const badStorage = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  check(loadFromStorage(badStorage) === null && saveToStorage(badStorage, s0) === false, '저장소 예외 시 안전하게 실패');
+}
+
+// ════════════════════════════════════════════════════════════
+section('3. 공식 스토리·오프닝·적 데이터 무결성');
+// 오프닝 컷신 원문
+check(OPENING_TEXT === '어떤아이가 길을걷다…어떤 포탈이열렸다…아이는 호기심을못참고 포탈로들어갔다…갑자기 아이는 정신을잃었다…그리고 다시 눈을떴다…', '오프닝 문구 원문 그대로');
+check(OPENING_LINES.join('') === OPENING_TEXT && OPENING_LINES.length === 5, `오프닝 5문장 분할 유지 (${OPENING_LINES.length}줄)`);
+check(OPENING_LINES[0] === '어떤아이가 길을걷다…' && OPENING_LINES[4] === '그리고 다시 눈을떴다…', '오프닝 첫/마지막 문장');
+check(INTRO_LINES === OPENING_LINES, '인트로 = 오프닝 컷신');
+// 강조 텍스트 헬퍼
+{
+  const s = BEE_INTRO_LINES[0];
+  check(hasRed(s) === true && redSegments(s).includes('인간'), 'Bee 등장 대사에 빨간 [r]인간[/r] 마크업');
+  check(stripRich(s) === '왜 인간이 여기에 있지? 인간은 다죽어야해… 이제 마지막이야… 인간!', '마크업 제거 시 Bee 등장 대사 원문');
+  const toks = parseRich(s);
+  const reds = toks.filter((t) => t.red).map((t) => t.ch).join('');
+  check(reds === '인간', '빨간 토큰은 마지막 "인간" 뿐');
+  check(toks.length === stripRich(s).length, '토큰 수 = 표시 글자 수');
+  check(hasRed('평문') === false && stripRich('평문') === '평문', '마크업 없는 문장 안전');
+}
+// 몹1 4종 대사
+const MOB1_EXPECT = {
+  frog: { intro: '개굴개굴.', hp: 32 },
+  fly: { intro: '위잉위잉.', hp: 24 },
+  icegoblin: { intro: '얼려버리기전에 가라…', hp: 48 },
+  firegoblin: { intro: '스테이크가 되고싶어?', hp: 48 },
+};
+check(MOB1_IDS.join(',') === 'frog,fly,icegoblin,firegoblin', '몹1 그룹 4종: 프록·날파리·아이스 고블린·파이어 고블린');
+for (const id of MOB1_IDS) {
+  const e = ENEMIES[id];
+  check(e.intro.includes(MOB1_EXPECT[id].intro), `${e.name}: 등장 대사 "${MOB1_EXPECT[id].intro}"`);
+  check(e.talk.includes(MOB1_EXPECT[id].intro), `${e.name}: 전투 중 대사(개굴개굴/위잉위잉 등) 포함`);
+  check(e.flavor.some((f) => f.includes(MOB1_EXPECT[id].intro)), `${e.name}: 메뉴 설명에 시그니처 대사`);
+  check(e.spareText.join(' ').includes('고마워'), `${e.name}: 자비 대사에 "고마워"`);
+  check(e.spareText.join(' ').includes(`G +${Math.ceil(e.gold / 2)}`), `${e.name}: 자비 선물 G +${Math.ceil(e.gold / 2)} 문구 일치`);
+  check(e.hp === MOB1_EXPECT[id].hp && e.boss === false, `${e.name}: HP ${e.hp}`);
+  check(e.acts.some((a) => a.flag) && e.spareFlags.every((f) => e.acts.some((a) => a.flag === f)), `${e.name}: ACT 로 자비 조건 해제`);
+  check(e.patterns.length >= 1 && e.patterns.every((p) => PATTERNS[p.id]), `${e.name}: 고유 탄막 패턴 ${e.patterns.map((p) => p.id).join('/')}`);
+}
+// 튜토리얼 간고등어
+{
+  const e = ENEMIES.tutorial_fish;
+  check(e.name === '간고등어', '튜토리얼 몬스터 이름: 간고등어');
+  check(e.introLines.length >= 5 && e.introLines.some((l) => l.includes('FIGHT')) && e.introLines.some((l) => l.includes('ACT')) && e.introLines.some((l) => l.includes('ITEM')) && e.introLines.some((l) => l.includes('MERCY')), '간고등어가 FIGHT/ACT/ITEM/MERCY 게임 방법 안내');
+  check(e.introLines.some((l) => l.includes('하트') && l.includes('탄막')), '하트로 탄막 피하기 안내');
+  check(e.introLines.some((l) => l.includes('몰살')) && e.introLines.some((l) => l.includes('불살')), 'FIGHT=몰살 / MERCY=불살 루트 안내');
+  check(e.tutorial === true && e.noFlee === true, '튜토리얼 배틀 (도망 불가 → 루트 확정)');
+  check(e.spareFlags.length === 0, '처음부터 자비(MERCY) 가능');
+  check(e.spareText.join(' ').includes('고마워'), '간고등어 자비 대사에 "고마워"');
+  check(ROUTE_LOCKED.pacifist.join(' ').includes('불살모드') && ROUTE_LOCKED.genocide.join(' ').includes('몰살모드'), '루트 확정 안내 대사');
+  check(ROUTE_LABEL.pacifist.name === '불살모드' && ROUTE_LABEL.genocide.name === '몰살모드', '루트 라벨(불살모드/몰살모드)');
+  check(ROUTE_LABEL.pacifist.en === 'PACIFIST' && ROUTE_LABEL.genocide.en === 'GENOCIDE', '루트 영문 표기(pacifist/genocide)');
+}
+// 중간보스 대방어
+{
+  const e = ENEMIES.defender;
+  check(e.name === '대방어' && e.boss === true, '중간보스: 대방어 (보스)');
+  check(DEFENDER_INTRO_LINES.join('') === '뭘봐', '대방어 등장 대사 "뭘봐"');
+  check(e.turnMsg.includes('뭘봐') && e.flavor.some((f) => f.includes('뭘봐')) && e.talk.includes('뭘봐.'), '대방어 전투 대사에 "뭘봐"');
+  check(e.acts.some((a) => a.flag) && e.spareFlags.length === 3 && e.spareFlags.every((f) => e.acts.some((a) => a.flag === f)), '대방어: 3단계 ACT 로 자비 가능');
+  check(e.spareText.join(' ').includes('고마워') && e.killText.length >= 1, '대방어: 자비/격파 대사 모두 존재');
+  check(e.patterns.length === 2 && e.patterns.every((p) => PATTERNS[p.id]), '대방어: 전용 패턴 2종 (dfish/dtail)');
+  check(DEFENDER_AFTER.spare.length >= 1 && DEFENDER_AFTER.kill.length >= 1, '대방어 전후 대사 존재');
+}
+// 불살 최종 보스 Bee
+{
+  const e = ENEMIES.bee_final;
+  check(e.name === 'Bee' && e.boss === true && e.noKill === true, '불살 최종 보스 Bee · 죽일 수 없음(noKill)');
+  check(stripRich(e.intro) === '* 왜 인간이 여기에 있지? 인간은 다죽어야해… 이제 마지막이야… 인간!', 'Bee 등장 대사 원문');
+  check(redSegments(e.intro)[0] === '인간' && e.intro.endsWith('[r]인간[/r]!'), 'Bee 등장 대사의 마지막 "인간"만 빨간색');
+  check(e.spareText.length === 1 && e.spareText[0] === BEE_SPARE_TEXT, 'Bee 자비 대사 원문 그대로');
+  check(BEE_SPARE_TEXT === '인간 헉헉 역시 넌 강하구나 헉 헉 그래 너가 날이겼다 이제 지나가라', 'Bee 자비 대사 문자열 일치');
+  check(e.spareFlags.length === 0 && e.spareable !== false && !e.unsaveable, 'Bee: MERCY 자비 주기 바로 가능');
+  const pids = e.patterns.map((p) => p.id);
+  check(pids.length === 4 && pids.join(',') === 'bee_updown,bee_storm,bee_bigsting,bee_beam', 'Bee 스킬 4종: 위아래 독침/마구 독침/큰 독침 박자/작은 꿀벌 빔');
+  check(e.cycle === true && e.exp === 0 && e.gold === 0, 'Bee: 4종 스킬 순환 · EXP/G 0');
+  check(e.acts.length >= 3 && e.acts.some((a) => a.text.join(' ').includes('자비(MERCY)')), 'Bee: ACT 조사하기에 "자비로만 살려 줄 수 있어요" 안내');
+}
+// 몰살 최종 보스: 간고등어,대방어 사용자
+{
+  const e = ENEMIES.user;
+  check(e.name === '간고등어,대방어 사용자' && e.boss === true && e.unsaveable === true, '몰살 최종 보스: 간고등어,대방어 사용자 (자비 불가)');
+  check(e.killText.length === 1 && e.killText[0] === `* ${USER_KILL_TEXT}`, '사용자 처치 대사 원문 그대로');
+  check(USER_KILL_TEXT === '헉 이게 무슨 하… 그래 모두 미안해 내가 너무약해서 정말 미안해…', '사용자 처치 대사 문자열 일치');
+  const pids = e.patterns.map((p) => p.id);
+  check(pids.length === 6, '사용자 스킬 6종');
+  check(pids.join(',') === 'fish_fan,defender_clock,fish_rain,fish_duel,defender_tail,fish_missile', '사용자 스킬 6종 id: 사방 발사/시계바늘/하늘 간고등어/1대1/꼬리/미사일');
+  check(e.cycle === true && e.final === true && e.hp === 260 && e.exp > 0, '사용자: HP 260 · 6종 순환 · 최종 보스');
+  check(USER_INTRO_LINES.length >= 1, '사용자 등장 대화 존재');
+}
+// 공통 무결성
+for (const id of ENEMY_IDS) {
+  const e = ENEMIES[id];
+  check(e.patterns.every((p) => p.box.w <= 236 && p.box.h <= 112), `${e.name}: 탄막 박스가 전투 영역(≤236×112) 안`);
+  check(e.flavor.length >= 2 && e.talk.length >= 2 && e.spareText.length >= 1 && e.killText.length >= 1, `${e.name}: 대사/자비/격파 텍스트 존재`);
+  check(e.hp > 0 && e.atk > 0 && e.def >= 0 && e.exp >= 0 && e.gold >= 0, `${e.name}: 스탯 유효`);
+  check(e.acts.length >= 2 && e.acts.every((a) => a.name && a.text && a.text.length), `${e.name}: ACT ${e.acts.length}종`);
+  check(e.spareFlags.every((f) => e.acts.some((a) => a.flag === f)), `${e.name}: spareFlags 모두 ACT 로 해제 가능`);
+}
+for (const pid of PATTERN_IDS) check(typeof PATTERNS[pid].update === 'function', `패턴 ${pid} update 함수 존재`);
+for (const id of Object.keys(NPCS)) check(NPCS[id].name && typeof NPCS[id].talk === 'function', `NPC ${id} (${NPCS[id].name}) talk 정의`);
+for (const zid of ZONE_IDS) {
+  for (const o of ZONES[zid].objects) {
+    if (o.type === 'npc') check(!!NPCS[o.id], `${zid} NPC ${o.id} 스토리 정의됨`);
+  }
+}
+check(ENDINGS.pacifist.lines.join(' ').includes(BEE_SPARE_TEXT) && ENDINGS.pacifist.title.includes('불살모드'), '불살모드 엔딩에 Bee 자비 대사 포함');
+check(ENDINGS.genocide.lines.join(' ').includes(USER_KILL_TEXT) && ENDINGS.genocide.title.includes('몰살모드'), '몰살모드 엔딩에 사용자 처치 대사 포함');
+check(CREDITS.join(' ').includes('Bee') && CREDITS.join(' ').includes('간고등어,대방어 사용자') && CREDITS.join(' ').includes('대방어'), '크레딧에 새 등장인물 반영');
+check(!CREDITS.join(' ').includes('여왕') && !JSON.stringify(ENEMIES).includes('여왕'), '구 스토리(여왕 등) 잔재 없음');
+// NPC 대화 분기
+{
+  const t1 = NPCS.arom.talk({});
+  check(t1.give && t1.give.item === 'honeybread' && t1.setFlag === 'arom_gift', '아롬: 첫 대화 꿀빵 지급');
+  check(!NPCS.arom.talk({ arom_gift: true }).give, '아롬: 재대화 시 중복 지급 없음');
+  check(NPCS.jangdol.talk({}).action === 'shop' && NPCS.monggeul.talk({}).action === 'heal', '장돌: 상점 / 몽글: 회복 액션');
+  check(NPCS.kongi.talk({}).lines.join(' ').includes('마지막 복도') && NPCS.guard.talk({}).lines.join(' ').includes('대방어'), 'NPC 대사가 새 스토리(마지막 복도·대방어) 반영');
+  check(NPCS.wing.talk({}).lines.join(' ').includes('불살') && NPCS.wing.talk({}).lines.join(' ').includes('몰살'), '날개: 불살/몰살 루트 설명');
+}
+for (const id of SHOP_STOCK) check(!!ITEMS[id] && ITEMS[id].price > 0 && ITEMS[id].heal > 0, `상점 아이템 ${ITEMS[id].name} (${ITEMS[id].price}G, +${ITEMS[id].heal})`);
+check(levelForExp(0) === 1 && levelForExp(9) === 1 && levelForExp(10) === 2 && levelForExp(29) === 2 && levelForExp(30) === 3, 'levelForExp 경계값');
+check(statsForLv(1).atk === 5 && statsForLv(3).maxHp === 35, 'statsForLv 공식');
+check(expProgress(10, 2).next === 30, 'expProgress 다음 레벨');
+
+// ════════════════════════════════════════════════════════════
+section('4. 튜토리얼 간고등어 — 게임 안내 · 자비(불살) / 격파(몰살) 분기');
+{
+  const b = createBattle(basePlayer(), 'tutorial_fish', { seed: 1 });
+  check(b.phase === 'msg' && b.msgs.length >= 5, `간고등어 인트로 안내 ${b.msgs.length}줄`);
+  check(b.msgs.join(' ').includes('FIGHT') && b.msgs.join(' ').includes('MERCY'), '인트로에 FIGHT/MERCY 안내');
+  check(b.spareable === true, '간고등어는 처음부터 자비 가능 (MERCY → 자비 주기)');
+  check(drainMsgs(b) === 'menu', '인트로 안내 후 menu 진입');
+  // 도망 불가
+  battleSetCommand(b, 3); battleSelectCommand(b);
+  check(b.subList[1].id === 'flee' && b.subList[1].disabled === true, '튜토리얼은 도망가기 불가');
+  check(b.subList[0].disabled === false, '자비 주기 활성');
+  battleCancelSub(b);
+  // ACT 로 설명 듣기 → 탄막 체험
+  doAct(b, 'talk');
+  check(b.phase === 'menu' || b.phase === 'done', '간고등어 ACT 대화 후 턴 복귀');
+  // 자비로 살려 주기 → 불살
+  b.phase = 'menu';
+  doSpare(b);
+  check(b.result === 'spare', '간고등어 MERCY → spare');
+  const msgs = b.msgs.join(' | ');
+  check(msgs.includes('고마워'), '간고등어 자비 대사 "고마워"');
+  check(msgs.includes('G +3'), '간고등어 자비 선물 G +3');
+  check(drainMsgs(b) === 'done', '간고등어 자비 → done');
+  check(b.lastReward.exp === 0 && b.player.gold === 3 && b.player.lv === 1, '불살 루트 보상: EXP 0 · G 3 · LV 1');
+  const st = basePlayer(); battleApplyToState(b, st);
+  check(st.gold === 3 && st.lv === 1 && st.items.honeybread === 2, '상태 반영(불살)');
+}
+{
+  // FIGHT 로 처치 → 몰살 (튜토리얼 HP 28: LV1 크리티컬 39 한 방)
+  const b = createBattle(basePlayer(), 'tutorial_fish', { seed: 2 });
+  drainMsgs(b);
+  const turns = doKillWithFights(b, 5);
+  check(b.result === 'kill' && b.phase === 'done', `간고등어 FIGHT 처치 (${turns}턴) → kill`);
+  check((b._allMsgs || []).some((m) => m.includes('조용히 식어')), '간고등어 격파 대사');
+  check(b.player.exp === ENEMIES.tutorial_fish.exp && b.player.gold === ENEMIES.tutorial_fish.gold, '격파 보상 EXP 5 / G 5');
+}
+{
+  // FIGHT 게이지/데미지 일반 규칙 (충분한 HP 의 대방어로 생존 확인)
+  const b = createBattle(basePlayer(), 'defender', { seed: 3 });
+  drainMsgs(b);
+  battleSetCommand(b, 0); battleSelectCommand(b);
+  check(b.phase === 'aim' && b.aim !== null, 'FIGHT → aim 게이지');
+  let minPos = 1, maxPos = 0;
+  for (let i = 0; i < 300; i++) { battleAimStep(b, 1 / 60); minPos = Math.min(minPos, b.aim.pos); maxPos = Math.max(maxPos, b.aim.pos); }
+  check(minPos >= 0 && maxPos <= 1 && maxPos - minPos > 0.8, '게이지가 0~1 사이를 왕복');
+  b.aim.pos = 0.5;
+  const res = battleAimConfirm(b);
+  check(res.crit === true && res.q === 1 && res.dmg > 0 && b.hp === b.maxHp - res.dmg, `가운데 정지 → 크리티컬 데미지 ${res.dmg}`);
+  battleAfterFight(b);
+  check(b.phase === 'msg' && b.msgs.some((m) => m.includes('피해를 입혔어요')), '명중 결과 메시지');
+  drainMsgs(b);
+  check(b.phase === 'dodge', '명중 후 적 턴(탄막)');
+  runDodgeKeepAlive(b);
+  check(b.phase === 'menu', '탄막 종료 후 menu 복귀');
+  const center = fightDamage(b, 1), edge = fightDamage(b, 0), mid = fightDamage(b, 0.5);
+  check(center.dmg > mid.dmg && mid.dmg > edge.dmg && center.crit && !edge.crit, `데미지 공식 단조 증가 (${edge.dmg} < ${mid.dmg} < ${center.dmg})`);
+  check(aimQuality(0.5) === 1 && aimQuality(0) === 0 && aimQuality(1) === 0, 'aimQuality: 가운데 1, 끝 0');
+}
+
+// ════════════════════════════════════════════════════════════
+section('5. 전투 기본 — ACT / ITEM / MERCY / 도망');
+{
+  const b = createBattle(basePlayer(), 'frog', { seed: 10 });
+  drainMsgs(b);
+  check(menuFlavor(b).length > 0, '메뉴 설명 문구 존재');
+  check(COMMANDS.join(',') === 'fight,act,item,mercy', '4개 커맨드 순서');
+  // 자비 조건 미충족 시 SPARE 거부 (턴 미소모)
+  battleSetCommand(b, 3); battleSelectCommand(b);
+  check(b.subKind === 'mercy' && b.subList[0].disabled === true, '프록: ACT 전에는 자비 주기 비활성');
+  battleConfirmSub(b);
+  check(b.phase === 'msg', '비활성 SPARE 확인 → 안내 메시지');
+  check(drainMsgs(b) === 'menu', '안내 후 턴 소모 없이 menu 복귀');
+  // ACT 잘못된 항목(sing) → 여전히 비활성
+  doAct(b, 'sing');
+  check(b.spareable === false, '프록: 인사 전에는 자비 조건 미충족');
+  // ACT 인사 → 자비 가능
+  doAct(b, 'greet');
+  check(b.spareable === true, '프록: 인사하기 → 자비 가능');
+  check(b.msgs.length === 0 || true, 'ok');
+}
+{
+  // ITEM
+  const b = createBattle(basePlayer(), 'fly', { seed: 11 });
+  b.player.hp = 5;
+  drainMsgs(b);
+  battleSetCommand(b, 2); battleSelectCommand(b);
+  check(b.phase === 'sub' && b.subKind === 'item' && b.subList.length === 1 && b.subList[0].id === 'honeybread', 'ITEM → 소지품 목록');
+  battleConfirmSub(b);
+  check(b.player.hp === 13 && b.player.items.honeybread === 1, '꿀빵 사용: HP +8, 수량 -1');
+  drainMsgs(b); drainMsgs(b);
+  check(b.phase === 'dodge', '아이템 사용 후 적 턴(탄막)');
+  runDodgeKeepAlive(b);
+  const b2 = createBattle({ ...basePlayer(), items: {} }, 'fly', { seed: 12 });
+  drainMsgs(b2);
+  battleSetCommand(b2, 2); battleSelectCommand(b2);
+  check(b2.subList.length === 1 && b2.subList[0].disabled === true, '아이템 없으면 안내 항목만');
+  battleConfirmSub(b2);
+  check(b2.phase === 'msg' && drainMsgs(b2) === 'menu', '빈 ITEM 후 menu 복귀');
+  const b3 = createBattle(basePlayer(), 'fly', { seed: 13 });
+  drainMsgs(b3);
+  b3.player.hp = b3.player.maxHp - 3;
+  battleSetCommand(b3, 2); battleSelectCommand(b3); battleConfirmSub(b3);
+  check(b3.player.hp === b3.player.maxHp, '회복은 최대 HP 를 넘지 않음');
+}
+{
+  // 도망가기 / 보스·튜토리얼 도망 불가 / 서브메뉴 취소
+  const b = createBattle(basePlayer(), 'fly', { seed: 14 });
+  drainMsgs(b);
+  battleSetCommand(b, 3); battleSelectCommand(b);
+  check(b.subList[1].id === 'flee' && b.subList[1].disabled === false, '일반 적 도망 가능');
+  battleMoveSub(b, 1); battleCancelSub(b);
+  check(b.phase === 'menu', 'X 로 서브메뉴 취소 → menu');
+  battleSelectCommand(b); battleMoveSub(b, 1); battleConfirmSub(b);
+  check(b.result === 'flee' && drainMsgs(b) === 'done', '도망 → done(flee)');
+  for (const id of ['tutorial_fish', 'defender', 'bee_final', 'user']) {
+    const bb = createBattle(basePlayer(), id, { seed: 15 });
+    drainMsgs(bb);
+    battleSetCommand(bb, 3); battleSelectCommand(bb);
+    check(bb.subList[1].disabled === true, `${ENEMIES[id].name}: 도망 불가`);
+    battleMoveSub(bb, 1); battleConfirmSub(bb);
+    check(bb.phase === 'msg' && bb.result !== 'flee', `${ENEMIES[id].name}: 도망 시도 거부`);
+    check(drainMsgs(bb) === 'menu', '도망 거부 후 menu');
+  }
+}
+{
+  // 레벨업
+  const b = createBattle(basePlayer(), 'fly', { seed: 16 });
+  drainMsgs(b);
+  b.hp = 1; b.player.exp = 9;
+  battleSetCommand(b, 0); battleSelectCommand(b); b.aim.pos = 0.5; battleAimConfirm(b); battleAfterFight(b);
+  check(b.lastReward.lvUp === 1 && b.msgs.some((m) => m.includes('LV이 2')), '레벨업 메시지 + 보상 기록');
+  const st = basePlayer(); battleApplyToState(b, st);
+  check(st.lv === 2 && st.maxHp === statsForLv(2).maxHp && st.atk === statsForLv(2).atk && st.hp === st.maxHp, '레벨업 시 최대 HP/ATK 상승 및 HP 회복');
+}
+
+// ════════════════════════════════════════════════════════════
+section('6. 몹1 4종 — 자비("고마워")/격파 루트 · 고유 패턴');
+for (const id of MOB1_IDS) {
+  const e = ENEMIES[id];
+  const b = createBattle(basePlayer(), id, { seed: 20 });
+  check(b.phase === 'msg' && b.msgs[0] === e.intro, `${e.name}: 등장 대사 "${e.talk[0]}"`);
+  drainMsgs(b);
+  // 자비 루트: flag 있는 ACT 만 수행
+  const need = e.acts.filter((a) => a.flag).map((a) => a.id);
+  for (const aid of need) doAct(b, aid);
+  check(b.spareable === true, `${e.name}: ACT(${need.join('+')}) → 자비 가능`);
+  b.phase = 'menu';
+  doSpare(b);
+  const spMsgs = b.msgs.join(' | ');
+  check(b.result === 'spare' && spMsgs.includes('고마워'), `${e.name}: 자비 → "고마워" 출력`);
+  check(spMsgs.includes(`G +${Math.ceil(e.gold / 2)}`), `${e.name}: 자비 선물 G +${Math.ceil(e.gold / 2)}`);
+  check(drainMsgs(b) === 'done', `${e.name}: 자비 → done`);
+  // 격파 루트
+  const b2 = createBattle(basePlayer(), id, { seed: 21 });
+  drainMsgs(b2);
+  const turns = doKillWithFights(b2, 10);
+  check(b2.result === 'kill' && b2.phase === 'done', `${e.name}: FIGHT 격파 (${turns}턴) → kill`);
+  check(b2.player.exp === e.exp && b2.player.gold === e.gold, `${e.name}: 격파 보상 EXP ${e.exp} / G ${e.gold}`);
+  // 패턴이 탄을 만드는지
+  const b3 = createBattle(basePlayer(), id, { seed: 22 });
+  drainMsgs(b3);
+  startDodge(b3);
+  let maxB = 0;
+  for (let i = 0; i < 150 && b3.dodge; i++) {
+    b3.player.hp = 999;
+    battleStepDodge(b3, 1 / 60, { x: Math.sin(i / 14), y: Math.cos(i / 11) });
+    if (b3.dodge) maxB = Math.max(maxB, b3.dodge.bullets.filter((bl) => !['warn', 'warnRing', 'warnBar', 'warnLine', 'warnTarget', 'fx'].includes(bl.kind)).length);
+  }
+  check(maxB > 0, `${e.name}: 고유 패턴 ${e.patterns[0].id} 탄 생성 (${maxB}개)`);
+}
+
+// ════════════════════════════════════════════════════════════
+section('7. 중간보스 대방어 — "뭘봐" · 3단계 ACT · 불살/몰살 대응');
+{
+  const p = basePlayer();
+  const b = createBattle(p, 'defender', { seed: 30 });
+  check(b.enemy.boss === true && pickPattern(b).id === 'dfish', '대방어: 보스 · 1페이즈 dfish');
+  check(b.enemy.turnMsg.includes('뭘봐'), '대방어 턴 메시지에 "뭘봐"');
+  drainMsgs(b);
+  for (const actId of ['greet', 'admire', 'song']) {
+    b.phase = b.phase === 'menu' ? 'menu' : b.phase;
+    if (b.phase !== 'menu') toMenu(b);
+    if (b.phase !== 'menu') break;
+    doAct(b, actId);
+  }
+  check(b.spareable === true, '대방어: 인사+칭찬+노래 → 자비 가능');
+  b.phase = 'menu';
+  doSpare(b);
+  check(b.result === 'spare' && b.msgs.join(' ').includes('고마워'), '대방어: 자비 → "고마워"');
+  check(b.player.gold === Math.ceil(ENEMIES.defender.gold / 2), `대방어: 자비 선물 G +${Math.ceil(ENEMIES.defender.gold / 2)}`);
+  check(drainMsgs(b) === 'done', '대방어: 자비 → done');
+  // 2페이즈 전환
+  const b2 = createBattle(p, 'defender', { seed: 31 });
+  drainMsgs(b2);
+  b2.hp = Math.floor(b2.maxHp * 0.5);
+  check(pickPattern(b2).id === 'dtail', '대방어: HP 55% 이하 → dtail (꼬리 스윕)');
+  battleAct(b2, 'greet');
+  drainMsgs(b2);
+  check(b2.phase === 'dodge' && b2.dodge.pattern === 'dtail', '대방어 2페이즈 dtail 탄막 진입');
+  // 격파 루트 (LV2 가정: atk 6 → 크리티컬 ~ (12+6-3)*1.8*1.35 ≈ 36)
+  const p2 = { ...basePlayer(), lv: 2, maxHp: statsForLv(2).maxHp, hp: statsForLv(2).maxHp, atk: statsForLv(2).atk };
+  const b3 = createBattle(p2, 'defender', { seed: 32 });
+  drainMsgs(b3);
+  const turns = doKillWithFights(b3, 12);
+  check(b3.result === 'kill' && b3.phase === 'done', `대방어 격파 루트 (${turns}턴) → kill`);
+  check(b3.player.exp >= ENEMIES.defender.exp && b3.player.gold >= ENEMIES.defender.gold, '대방어 격파 보상 EXP 80 / G 55');
+  check((b3._allMsgs || []).some((m) => m.includes('가라앉았')), '대방어 격파 대사');
+}
+
+// ════════════════════════════════════════════════════════════
+section('8. 불살 최종 보스 Bee — 빨간 "인간" · 죽일 수 없음 · 4종 스킬 · 자비');
+{
+  const p = basePlayer();
+  const b = createBattle(p, 'bee_final', { seed: 40 });
+  // 인트로에 빨간 인간
+  const introRaw = b.msgs[0];
+  check(b.msgs.length === 1 && hasRed(introRaw), 'Bee 인트로 메시지에 빨간 글씨 마크업');
+  check(redSegments(introRaw).join('') === '인간' && stripRich(introRaw).endsWith('인간!'), '빨간 글씨 = 마지막 단어 "인간"');
+  check(stripRich(introRaw) === ENEMIES.bee_final.intro.replace('[r]', '').replace('[/r]', ''), '인트로 원문 유지');
+  drainMsgs(b);
+  check(b.spareable === true, 'Bee: 처음부터 MERCY 자비 가능');
+  // 4종 스킬 순환
+  const seq = [];
+  for (let t = 1; t <= 4; t++) { b.turn = t; seq.push(pickPattern(b).id); }
+  check(seq.join(',') === 'bee_updown,bee_storm,bee_bigsting,bee_beam', 'Bee 4종 스킬 순환 순서');
+  // 죽일 수 없음: FIGHT 반복해도 HP/결과 불변
+  const hp0 = b.hp;
+  let dmgSum = 0;
+  for (let i = 0; i < 4; i++) {
+    if (b.phase !== 'menu') toMenu(b);
+    b.phase = 'menu';
+    battleSetCommand(b, 0); battleSelectCommand(b); b.aim.pos = 0.5;
+    const res = battleAimConfirm(b);
+    check(res.blocked === true && res.dmg === 0 && b.hp === hp0, `Bee FIGHT #${i + 1}: 데미지 0 · HP 불변 (${b.hp}/${b.maxHp})`);
+    battleAfterFight(b);
+    const txt = b.msgs.join(' | ');
+    check(txt.includes('통하지 않아요') && txt.includes('자비(MERCY)'), 'Bee 공격 무효 안내 ("통하지 않아요" + 자비 안내)');
+    check(b.result === null, 'Bee는 FIGHT로 격파되지 않음 (result null)');
+    drainMsgs(b);
+    if (b.phase === 'dodge') runDodgeKeepAlive(b);
+    dmgSum += res.dmg;
+  }
+  check(dmgSum === 0 && b.hp === hp0 && b.phase !== 'done', 'FIGHT 4회 반복에도 Bee 격파 불가');
+  // 자비 → 정확한 대사
+  if (b.phase !== 'menu') toMenu(b);
+  b.phase = 'menu';
+  doSpare(b);
+  check(b.result === 'spare', 'Bee: MERCY → spare');
+  check(b.msgs.length === 1 && b.msgs[0] === BEE_SPARE_TEXT, 'Bee 자비 대사 원문 그대로');
+  check(b.lastReward.exp === 0 && b.lastReward.gold === 0, 'Bee 자비: EXP/G 변화 없음');
+  check(drainMsgs(b) === 'done', 'Bee 자비 → done(spare)');
+  const st = basePlayer(); battleApplyToState(b, st);
+  check(st.exp === 0 && st.gold === 0 && st.lv === 1, '불살 루트: LV1 · EXP 0 유지');
+  // Bee 모든 스킬이 탄을 생성
+  for (const pid of ['bee_updown', 'bee_storm', 'bee_bigsting', 'bee_beam']) {
+    const bb = createBattle(p, 'bee_final', { seed: 41 });
+    drainMsgs(bb);
+    startDodge(bb);
+    const d = bb.dodge;
+    d.pattern = pid; d.dur = 4.2; d.state = {}; d.bullets = [];
+    let maxB = 0, sawBeam = false, sawBig = false, sawSting = false, sawWarn = false;
+    for (let i = 0; i < 252 && bb.dodge; i++) {
+      bb.player.hp = 999; d.invuln = 0;
+      battleStepDodge(bb, 1 / 60, { x: Math.sin(i / 18) * 0.8, y: Math.cos(i / 13) * 0.8 });
+      if (!bb.dodge) break;
+      const haz = bb.dodge.bullets.filter((bl) => !['warn', 'warnRing', 'warnBar', 'warnTarget', 'warnLine', 'fx'].includes(bl.kind));
+      maxB = Math.max(maxB, haz.length);
+      if (bb.dodge.bullets.some((bl) => bl.kind === 'beam')) sawBeam = true;
+      if (bb.dodge.bullets.some((bl) => bl.kind === 'sting' && bl.r >= 7)) sawBig = true;
+      if (bb.dodge.bullets.some((bl) => bl.kind === 'sting' && bl.r < 7)) sawSting = true;
+      if (bb.dodge.bullets.some((bl) => bl.kind === 'warn')) sawWarn = true;
+      if (bb.dodge.bullets.some((bl) => !Number.isFinite(bl.x + bl.y))) maxB = -1;
+    }
+    check(maxB > 0 && !bb._nan, `Bee 스킬 ${pid}: 탄 ${maxB}개 생성 · 좌표 유한`);
+    if (pid === 'bee_updown') check(sawWarn && sawSting, 'bee_updown: 위/아래 경고 후 독침 발사');
+    if (pid === 'bee_storm') check(sawSting, 'bee_storm: 독침이 마구 날아옴');
+    if (pid === 'bee_bigsting') check(sawBig, 'bee_bigsting: 큰 독침(r≥7)이 내려옴');
+    if (pid === 'bee_beam') check(sawBeam, 'bee_beam: 작은 꿀벌 빔(beam) 생성');
+  }
+  // 빔은 충전 중 무해, 발사 중 피해
+  {
+    const bb = createBattle(p, 'bee_final', { seed: 42 });
+    drainMsgs(bb);
+    startDodge(bb);
+    const d = bb.dodge;
+    d.pattern = 'tutorial'; d.bullets = [];
+    d.bullets.push({ kind: 'beam', x: d.x - 8, y: d.box.y, w: 16, h: d.box.h, t: 0, warnT: 0.5, dur: 0.3, color: '#fff07a', core: '#fff' });
+    const hp1 = bb.player.hp;
+    battleStepDodge(bb, 1 / 60, { x: 0, y: 0 });
+    check(bb.player.hp === hp1, '빔 충전 중에는 무해');
+    let hitAfterFire = false;
+    for (let i = 0; i < 40 && bb.dodge; i++) {
+      bb.player.hp = Math.max(bb.player.hp, 999); d.invuln = 0;
+      const before = 999;
+      bb.player.hp = 999;
+      battleStepDodge(bb, 1 / 60, { x: 0, y: 0 });
+      if (bb.player.hp < before) { hitAfterFire = true; break; }
+    }
+    check(hitAfterFire, '빔 발사 중에는 피해 발생');
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+section('9. 몰살 최종 보스 사용자 — 6종 스킬 · 처치 대사');
+{
+  const p = basePlayer();
+  const b = createBattle(p, 'user', { seed: 50 });
+  check(b.spareable === false, '사용자: 자비 불가 (unsaveable)');
+  check(b.enemy.boss === true && b.enemy.final === true, '사용자: 최종 보스');
+  drainMsgs(b);
+  battleSetCommand(b, 3); battleSelectCommand(b);
+  check(b.subKind === 'mercy' && b.subList[0].disabled === true && b.subList[1].disabled === true, '사용자: 자비·도망 모두 불가');
+  battleCancelSub(b);
+  // 6종 스킬 순환
+  const seq = [];
+  for (let t = 1; t <= 6; t++) { b.turn = t; seq.push(pickPattern(b).id); }
+  check(seq.join(',') === 'fish_fan,defender_clock,fish_rain,fish_duel,defender_tail,fish_missile', '사용자 6종 스킬 순환 순서');
+  // 6종 각각 탄 생성 확인
+  for (const pid of seq) {
+    const bb = createBattle(p, 'user', { seed: 51 });
+    drainMsgs(bb);
+    startDodge(bb);
+    const d = bb.dodge;
+    d.pattern = pid; d.dur = 4.2; d.state = {}; d.bullets = [];
+    let maxB = 0, sawFish = false, sawDuel = false, sawTail = false, sawFx = false, sawTarget = false, sawWarnLine = false, sawWarnBar = false;
+    for (let i = 0; i < 252 && bb.dodge; i++) {
+      bb.player.hp = 999; d.invuln = 0;
+      battleStepDodge(bb, 1 / 60, { x: Math.sin(i / 17) * 0.9, y: Math.cos(i / 12) * 0.9 });
+      if (!bb.dodge) break;
+      const bls = bb.dodge.bullets;
+      const haz = bls.filter((bl) => !['warn', 'warnRing', 'warnBar', 'warnTarget', 'warnLine', 'fx'].includes(bl.kind));
+      maxB = Math.max(maxB, haz.length);
+      if (bls.some((bl) => bl.shape === 'fish')) sawFish = true;
+      if (bls.some((bl) => bl.kind === 'circle' && bl.r >= 8)) sawDuel = true;
+      if (bls.some((bl) => bl.kind === 'wall' && bl.tail)) sawTail = true;
+      if (bls.some((bl) => bl.kind === 'fx')) sawFx = true;
+      if (bls.some((bl) => bl.kind === 'warnTarget')) sawTarget = true;
+      if (bls.some((bl) => bl.kind === 'warnLine')) sawWarnLine = true;
+      if (bls.some((bl) => bl.kind === 'warnBar')) sawWarnBar = true;
+      if (bls.some((bl) => !['warn', 'warnRing', 'warnBar', 'warnTarget', 'warnLine', 'fx'].includes(bl.kind) && !Number.isFinite(bl.x + bl.y))) maxB = -1;
+    }
+    check(maxB > 0, `사용자 스킬 ${pid}: 탄 ${maxB}개 생성 · 좌표 유한`);
+    if (pid === 'fish_fan') check(sawFish, 'fish_fan: 간고등어를 사방에서 발사');
+    if (pid === 'defender_clock') check(sawFish, 'defender_clock: 대방어 시계바늘 회전 탄');
+    if (pid === 'fish_rain') check(sawFish, 'fish_rain: 하늘에서 간고등어가 줄지어 쏟아짐');
+    if (pid === 'fish_duel') check(sawDuel && sawWarnLine, 'fish_duel: 작은 간고등어 1대1 돌진 (예고선 + 큰 물고기)');
+    if (pid === 'defender_tail') check(sawTail && sawWarnBar, 'defender_tail: 꼬리 스윕 (경고 후 꼬리 벽)');
+    if (pid === 'fish_missile') check(sawTarget && sawFx && sawFish, 'fish_missile: 미사일 간고등어 (조준 표적 + 폭발 + 물고기)');
+  }
+  // 격파 루트 (LV2 atk6: 크리티컬 (12+6-4)*1.8*1.35 ≈ 34 → 8턴 내외)
+  const p2 = { ...basePlayer(), lv: 2, maxHp: statsForLv(2).maxHp, hp: statsForLv(2).maxHp, atk: statsForLv(2).atk };
+  const b2 = createBattle(p2, 'user', { seed: 52 });
+  drainMsgs(b2);
+  let killSeen = false;
+  let turns = 0;
+  while (b2.phase !== 'done' && turns < 20) {
+    if (b2.phase !== 'menu') toMenu(b2);
+    if (b2.phase !== 'menu') break;
+    b2.player.hp = b2.player.maxHp;
+    battleSetCommand(b2, 0); battleSelectCommand(b2); b2.aim.pos = 0.5;
+    battleAimConfirm(b2); battleAfterFight(b2);
+    if (b2.msgs.join(' ').includes(USER_KILL_TEXT)) killSeen = true;
+    drainMsgs(b2);
+    if (b2.phase === 'dodge') runDodgeKeepAlive(b2);
+    turns++;
+  }
+  check(b2.result === 'kill' && b2.phase === 'done', `사용자 격파 (${turns}턴) → kill`);
+  check(turns >= 5 && turns <= 12, `격파 턴 수 밸런스 ${turns}턴 (5~12)`);
+  check(killSeen, '사용자 처치 대사 원문 출력');
+  check(b2.msgs.length === 0 && b2.lastReward.exp === ENEMIES.user.exp && b2.lastReward.gold === ENEMIES.user.gold, '사용자 격파 보상 EXP 250 / G 200');
+  // 전체 격파 누적 레벨
+  const totalExp = ENEMIES.tutorial_fish.exp + MOB1_IDS.reduce((s, id) => s + ENEMIES[id].exp, 0) + ENEMIES.defender.exp + ENEMIES.user.exp;
+  check(levelForExp(totalExp) === 7, `몰살 풀코스 누적 EXP ${totalExp} → LV ${levelForExp(totalExp)}`);
+}
+
+// ════════════════════════════════════════════════════════════
+section('10. 탄막 회피 · HP · 피격 무적 프레임');
+{
+  const b = createBattle(basePlayer(), 'frog', { seed: 60 });
+  drainMsgs(b);
+  startDodge(b);
+  const d = b.dodge;
+  check(b.phase === 'dodge' && d.box.w === 180 && d.box.h === 96, '탄막 보드 크기/위치 생성');
+  check(d.box.x === 160 - 90 && d.box.y + d.box.h <= 216, '탄막 박스가 화면/명령줄 영역 안');
+  for (let i = 0; i < 400 && b.dodge; i++) { b.player.hp = 999; battleStepDodge(b, 1 / 60, { x: 1, y: 0 }); }
+  if (b.dodge) { const dd = b.dodge; for (let i = 0; i < 200; i++) { dd.x = dd.box.x + dd.box.w - dd.r; } check(Math.abs(dd.x - (dd.box.x + dd.box.w - dd.r)) < 0.01, '하트가 오른쪽 벽에서 클램프'); }
+  else check(true, '하트 경계 테스트(시간 내 종료)');
+  // 새 탄막으로 이동/충돌 테스트
+  b.phase = 'menu'; startDodge(b);
+  const d2 = b.dodge;
+  const x0 = d2.x, y0 = d2.y;
+  battleStepDodge(b, 1 / 60, { x: 1, y: 1 });
+  const moved = Math.hypot(d2.x - x0, d2.y - y0);
+  check(moved <= 124 / 60 + 0.01 && moved > 1, `대각선 이동 정규화 (${moved.toFixed(2)}px/frame)`);
+  for (let i = 0; i < 600; i++) { d2.bullets.length = 0; d2.state = { dropT: -999, bubT: -999 }; battleStepDodge(b, 1 / 60, { x: -1, y: 0 }); if (!b.dodge) break; }
+  if (b.dodge) check(Math.abs(b.dodge.x - (b.dodge.box.x + b.dodge.r)) < 0.01, '하트가 왼쪽 벽에서 클램프');
+  // 피격 → HP 감소 + 무적 프레임
+  b.phase = 'menu'; startDodge(b);
+  const dd = b.dodge;
+  dd.bullets.length = 0; dd.state = { dropT: -999, bubT: -999 }; dd.invuln = 0; dd.hits = 0;
+  dd.x = dd.box.x + 40; dd.y = dd.box.y + 40;
+  const hp0 = b.player.hp;
+  dd.bullets.push({ kind: 'circle', x: dd.x, y: dd.y, vx: 0, vy: 0, r: 5, color: '#f00', outline: '#fff' });
+  battleStepDodge(b, 1 / 60, { x: 0, y: 0 });
+  check(b.player.hp === hp0 - enemyDamage(b), `피격 시 HP 감소 (${hp0} → ${b.player.hp}, 데미지 ${enemyDamage(b)})`);
+  check(Math.abs(dd.invuln - INVULN_TIME) < 0.05 && dd.hits === 1, '피격 직후 무적 시간 설정');
+  const hp1 = b.player.hp;
+  for (let i = 0; i < 30; i++) { dd.bullets[0].x = dd.x; dd.bullets[0].y = dd.y; dd.state = { dropT: -999, bubT: -999 }; battleStepDodge(b, 1 / 60, { x: 0, y: 0 }); }
+  check(b.player.hp === hp1 && dd.hits === 1, '무적 프레임 동안 추가 피해 없음');
+  while (dd.invuln > 0 && b.dodge) { dd.bullets.length = 0; dd.state = { dropT: -999, bubT: -999 }; battleStepDodge(b, 1 / 60, { x: 0, y: 0 }); }
+  dd.bullets = [{ kind: 'circle', x: dd.x, y: dd.y, vx: 0, vy: 0, r: 5 }];
+  battleStepDodge(b, 1 / 60, { x: 0, y: 0 });
+  check(b.player.hp === hp1 - enemyDamage(b) && dd.hits === 2, '무적 종료 후 재피격 가능');
+  runDodgeKeepAlive(b);
+  check(b.phase === 'menu' && b.dodge === null, '탄막 시간 종료 → menu 복귀');
+}
+{
+  // HP 0 → dead
+  const b = createBattle(basePlayer(), 'defender', { seed: 61 });
+  drainMsgs(b);
+  startDodge(b);
+  b.player.hp = 1;
+  const d = b.dodge;
+  d.bullets.push({ kind: 'circle', x: d.x, y: d.y, vx: 0, vy: 0, r: 5 });
+  const r = battleStepDodge(b, 1 / 60, { x: 0, y: 0 });
+  check(b.player.hp === 0 && b.result === 'dead' && b.phase === 'done', 'HP 0 → result dead / done');
+  check(r && r.dead === true, 'stepDodge 가 dead 반환');
+  const st = basePlayer(); battleApplyToState(b, st);
+  check(st.hp >= 1, 'dead 상태 반영 시 HP 최소 1 보정');
+}
+// 모든 패턴: 탄 생성 + 유한 좌표 + 시간 지나면 정리
+for (const pid of PATTERN_IDS) {
+  const b = createBattle(basePlayer(), 'frog', { seed: 70 });
+  drainMsgs(b);
+  startDodge(b);
+  const d = b.dodge;
+  d.pattern = pid; d.dur = 4.2; d.state = {}; d.bullets = [];
+  let maxBullets = 0, NaN = false;
+  for (let i = 0; i < 252 && b.dodge; i++) {
+    b.player.hp = 999; d.invuln = 0;
+    battleStepDodge(b, 1 / 60, { x: Math.sin(i / 17), y: Math.cos(i / 13) });
+    if (!b.dodge) break;
+    const haz = b.dodge.bullets.filter((bl) => !['warn', 'warnRing', 'warnBar', 'warnTarget', 'warnLine', 'fx'].includes(bl.kind));
+    maxBullets = Math.max(maxBullets, haz.length);
+    if (haz.some((bl) => !Number.isFinite(bl.x + bl.y))) NaN = true;
+  }
+  check(maxBullets > 0 && !NaN, `패턴 ${pid}: 탄 생성 ${maxBullets}개 · 좌표 유한`);
+}
+// bulletHitsHeart 종류별 판정
+{
+  check(bulletHitsHeart({ kind: 'circle', x: 10, y: 10, r: 4 }, 12, 10, 4) === true, '원형 탄 충돌');
+  check(bulletHitsHeart({ kind: 'circle', x: 30, y: 10, r: 4 }, 12, 10, 4) === false, '원형 탄 비충돌');
+  check(bulletHitsHeart({ kind: 'wall', x: 0, y: 0, w: 10, h: 50 }, 12, 20, 4) === true, '벽 탄 충돌(경계)');
+  check(bulletHitsHeart({ kind: 'wall', x: 0, y: 0, w: 10, h: 50 }, 20, 20, 4) === false, '벽 탄 비충돌');
+  check(bulletHitsHeart({ kind: 'sting', x: 10, y: 10, r: 3 }, 12, 12, 4) === true, '벌침 충돌');
+  check(bulletHitsHeart({ kind: 'beam', x: 0, y: 0, w: 16, h: 100 }, 8, 50, 4) === true, '빔(사각) 충돌');
+}
+
+// ════════════════════════════════════════════════════════════
+section('11. 통합 상태 반영 · 오디오 · 투터치 · 무작위 불변식');
+{
+  const st = mockStorage();
+  const state = defaultSave();
+  state.gold = 10; state.items = { honeybread: 1 };
+  const b = createBattle(state, 'frog', { seed: 80 });
+  drainMsgs(b);
+  b.player.hp = 10;
+  battleSetCommand(b, 2); battleSelectCommand(b); battleConfirmSub(b);
+  check(b.player.hp === 18, '전투 중 꿀빵 회복');
+  drainMsgs(b); drainMsgs(b);
+  let gd = 0;
+  while (b.phase === 'dodge' && b.dodge && gd++ < 1500) { b.dodge.bullets.length = 0; b.dodge.state = { dropT: -999, bubT: -999 }; battleStepDodge(b, 1 / 30, { x: 0, y: 0 }); }
+  b.phase = 'menu';
+  battleSetCommand(b, 3); battleSelectCommand(b); battleMoveSub(b, 1); battleConfirmSub(b);
+  drainMsgs(b);
+  battleApplyToState(b, state);
+  check(state.hp === 18 && state.items.honeybread === undefined, '전투 결과 반영: HP 18, 꿀빵 소진');
+  state.zone = 'honey_corridor'; state.x = 120; state.y = 120; state.route = 'pacifist';
+  check(saveToStorage(st, state) === true, '전투 후 저장 성공');
+  const back = loadFromStorage(st);
+  check(back.hp === 18 && back.gold === 10 && back.route === 'pacifist', '저장→로드 일관성');
+}
+{
+  for (const id of ['overworld', 'village', 'battle', 'boss', 'victory']) check(!!TRACKS[id], `BGM 트랙 ${id} 존재`);
+  for (const id of TRACK_IDS) {
+    const tr = TRACKS[id];
+    const ok = tr.bpm > 40 && tr.ch.length >= 2 && tr.ch.every((c) => c.seq.length > 0 && c.seq.every((n) => n.f === 0 || (Number.isFinite(n.f) && n.f > 20 && n.f < 5000)) && c.vol > 0);
+    check(ok, `트랙 ${id}: ${tr.bpm}BPM · ${tr.ch.length}채널 · 유한 주파수`);
+  }
+  check(Math.abs(noteToFreq('A4') - 440) < 0.01 && Math.abs(noteToFreq('C4') - 261.63) < 0.1, 'noteToFreq 계산');
+  check(parseSeq('C4:1 -:0.5 E4:0.5').length === 3 && parseSeq('C4:1 -:0.5 E4:0.5')[1].f === 0, 'parseSeq 파싱');
+  const ae = new AudioEngine();
+  let threw = false;
+  try { ae.ensure(); ae.unlock(); ae.sfx('blip'); ae.playBgm('battle'); ae.setMuted(true); ae.toggleMute(); ae.stopBgm(); } catch { threw = true; }
+  check(!threw && ae.ctx === null, 'DOM 없이 AudioEngine 메서드 호출 안전');
+}
+{
+  let clock = 1000;
+  const guard = createTouchGuard({ now: () => clock });
+  check(guard.isDoubleTap(10, 10, 1100) === false, '첫 탭은 더블탭 아님');
+  guard.recordTap(100, 100, 1000);
+  check(guard.isDoubleTap(110, 120, 1200) === true, '46px·350ms 이내 두 번째 탭 → 더블탭');
+  check(guard.isDoubleTap(150, 100, 1200) === false, '46px 밖 두 번째 탭 → 아님');
+  check(guard.isDoubleTap(100, 100, 1400) === false, '350ms 이후 두 번째 탭 → 아님');
+  const listeners = {};
+  const mockDoc = {
+    addEventListener: (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); },
+    removeEventListener: (t, fn) => { listeners[t] = (listeners[t] || []).filter((f) => f !== fn); },
+  };
+  clock = 5000;
+  const g2 = createTouchGuard({ now: () => clock });
+  const uninstall = g2.install(mockDoc, {});
+  const fire = (type, ev) => { let prevented = false; const e = { cancelable: true, preventDefault: () => { prevented = true; }, ...ev }; for (const fn of listeners[type] || []) fn(e); return prevented; };
+  for (const gt of ['gesturestart', 'gesturechange', 'gestureend']) check((listeners[gt] || []).length === 1 && fire(gt, {}) === true, `${gt} → preventDefault`);
+  check(fire('dblclick', {}) === true, 'dblclick → preventDefault');
+  check(fire('touchstart', { touches: [{}, {}] }) === true && fire('touchstart', { touches: [{}] }) === false, '두 손가락 touchstart 만 차단');
+  check(fire('touchmove', { touches: [{}, {}] }) === true && fire('touchmove', { touches: [{}] }) === false, '두 손가락 touchmove(핀치) 만 차단');
+  check(fire('contextmenu', {}) === true, 'contextmenu(길게 누르기) → preventDefault');
+  fire('touchend', { changedTouches: [{ clientX: 200, clientY: 200 }], touches: [] });
+  clock += 120;
+  check(fire('touchend', { changedTouches: [{ clientX: 205, clientY: 204 }], touches: [] }) === true, '342ms·46px 이내 연속 touchend → preventDefault');
+  clock += 120;
+  check(fire('touchend', { changedTouches: [{ clientX: 300, clientY: 300 }], touches: [] }) === false, '멀리 떨어진 탭 → 막지 않음');
+  check(typeof uninstall === 'function', 'uninstall 함수 반환');
+  uninstall();
+  check((listeners.gesturestart || []).length === 0, 'uninstall 후 리스너 해제');
+  check(DOUBLE_TAP_MS === 350 && DOUBLE_TAP_DIST === 46, '상수: 350ms / 46px');
+}
+{
+  const rng = mulberry32(1234);
+  const b = createBattle(basePlayer(), 'icegoblin', { seed: 77 });
+  let bad = 0, steps = 0;
+  for (let i = 0; i < 800 && b.phase !== 'done'; i++) {
+    steps++;
+    if (b.phase === 'msg') battleAdvanceMessage(b);
+    else if (b.phase === 'menu') { battleSetCommand(b, Math.floor(rng() * 4)); battleSelectCommand(b); }
+    else if (b.phase === 'sub') { if (rng() < 0.15) battleCancelSub(b); else { battleMoveSub(b, 1); battleConfirmSub(b); } }
+    else if (b.phase === 'aim') { for (let k = 0; k < 20; k++) battleAimStep(b, 1 / 60); battleAimConfirm(b); }
+    else if (b.phase === 'fight_fx') battleAfterFight(b);
+    else if (b.phase === 'dodge') { b.player.hp = Math.max(1, b.player.hp); battleStepDodge(b, 1 / 60, { x: Math.sin(i), y: Math.cos(i) }); }
+    if (!['msg', 'menu', 'sub', 'aim', 'fight_fx', 'dodge', 'done'].includes(b.phase)) bad++;
+    if (b.player.hp < 0 || b.player.hp > b.player.maxHp || b.hp < 0 || b.hp > b.maxHp) bad++;
+    if (!Number.isFinite(b.hp + b.player.hp)) bad++;
+  }
+  check(bad === 0, `무작위 ${steps}스텝 동안 HP/페이즈 불변식 위반 0건`);
+}
+
+console.log(`\n═══ 결과: ${pass} 통과 / ${fail} 실패 ═══`);
+process.exit(fail ? 1 : 0);

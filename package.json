@@ -1,0 +1,11 @@
+{
+  "name": "bee-tale",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bee-tale 🐝💛 — 2D 픽셀아트 언더테일 스타일 웹 게임 (Canvas + Web Audio)",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node tests/smoke.mjs"
+  }
+}

@@ -1,0 +1,582 @@
+// Bee-tale 탄막 패턴 모음 (순수 모듈) — 공식 사양의 모든 스킬 반영
+// d = dodge 상태: { box:{x,y,w,h}, x, y(하트 중심), bullets:[], state:{}, dur, pattern }
+// bullet 종류:
+//   circle  { x,y,vx,vy,r,shape:'circle'|'hex'|'fish'|'bigfish'|'bubble',color,outline }
+//   sting   { x,y,vx,vy,r,angle,len,color,outline }
+//   wall    { x,y,w,h,vx,color,outline }
+//   beam    { x,y,w,h,t,warnT,dur,color }                  (예고 후 발사되는 빔)
+//   warn    { x,y,ang,len,t,dur,speed,r,color }            (직선 경고선 → 만료 시 sting 발사)
+//   warnRing{ x,y,rad,t,dur,color }                        (육각 링 예고)
+//   warnBar { x,y,w,h,t,dur,color }                        (장판/기둥 경고)
+//   warnTarget { x,y,r,t,dur,color }                       (조준 표적)
+//   warnLine{ x1,y1,x2,y2,t,dur,color }                    (돌진 예고선)
+//   fx      { x,y,t,dur,r0,r1,color }                      (폭발/잔상 효과, 판정 없음)
+
+const HONEY = ['#ffb020', '#ffe08a'];
+const ROSE = ['#ff6a5a', '#ffd0c0'];
+const HEXC = ['#ffd24a', '#fff2b0'];
+const FISH = ['#8fb8d8', '#e8f4ff'];
+const FISH_DARK = ['#2a4a7a', '#bfe0ff'];
+const BIGSTING = ['#ffd24a', '#fff2b0'];
+const ICE = ['#7fd6ff', '#e0f6ff'];
+const FIRE = ['#ff6a2a', '#ffd08a'];
+const FROG_C = ['#7fd66a', '#d6ffc0'];
+const BEAM = ['#fff07a', '#ffffff'];
+
+export const NON_HAZARD = new Set(['warn', 'warnRing', 'warnBar', 'warnTarget', 'warnLine', 'fx']);
+
+export function every(s, key, dt, interval, start = 0) {
+  if (s[key] === undefined) s[key] = start;
+  s[key] += dt;
+  if (s[key] >= interval) { s[key] -= interval; return true; }
+  return false;
+}
+
+export function aimFromEdge(d, rng, edge) {
+  const { box } = d;
+  let sx, sy;
+  if (edge === 'top') { sx = box.x + 12 + rng() * (box.w - 24); sy = box.y - 10; }
+  else if (edge === 'bottom') { sx = box.x + 12 + rng() * (box.w - 24); sy = box.y + box.h + 10; }
+  else if (edge === 'left') { sx = box.x - 10; sy = box.y + 12 + rng() * (box.h - 24); }
+  else { sx = box.x + box.w + 10; sy = box.y + 12 + rng() * (box.h - 24); }
+  const ang = Math.atan2(d.y - sy, d.x - sx);
+  return { sx, sy, ang };
+}
+
+export function addCircle(d, x, y, vx, vy, r = 4.5, color = HONEY[0], outline = HONEY[1], shape = 'circle') {
+  d.bullets.push({ kind: 'circle', x, y, vx, vy, r, shape, color, outline });
+}
+
+export function addFish(d, x, y, vx, vy, r = 5, colors = FISH) {
+  d.bullets.push({ kind: 'circle', x, y, vx, vy, r, shape: 'fish', color: colors[0], outline: colors[1] });
+}
+
+export function addSting(d, x, y, ang, speed = 150, r = 3, len = 12, colors = ROSE) {
+  d.bullets.push({ kind: 'sting', x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r, angle: ang, len, color: colors[0], outline: colors[1] });
+}
+
+export function warnSting(d, rng, edge, speed = 170, dur = 0.48, spread = 0, r = 3) {
+  const { sx, sy, ang } = aimFromEdge(d, rng, edge);
+  d.bullets.push({ kind: 'warn', x: sx, y: sy, ang: ang + spread, len: 30, t: 0, dur, speed, r, color: ROSE[0] });
+}
+
+export function warnStingDir(d, x, y, ang, speed = 150, dur = 0.24, r = 3, len = 22, colors = ROSE) {
+  d.bullets.push({ kind: 'warn', x, y, ang, len, t: 0, dur, speed, r, color: colors[0] });
+}
+
+export function warnBar(d, x, y, w, h, dur = 0.5, color = ROSE[0]) {
+  d.bullets.push({ kind: 'warnBar', x, y, w, h, t: 0, dur, color });
+}
+
+export function warnTarget(d, x, y, r, dur = 0.7, color = ROSE[0]) {
+  d.bullets.push({ kind: 'warnTarget', x, y, r, t: 0, dur, color });
+}
+
+export function warnLine(d, x1, y1, x2, y2, dur = 0.34, color = ROSE[0]) {
+  d.bullets.push({ kind: 'warnLine', x1, y1, x2, y2, t: 0, dur, color });
+}
+
+export function addBeam(d, x, y, w, h, warnT = 0.8, dur = 0.32, colors = BEAM) {
+  d.bullets.push({ kind: 'beam', x, y, w, h, t: 0, warnT, dur, color: colors[0], core: colors[1] });
+}
+
+export function addFx(d, x, y, r0, r1, dur, color) {
+  d.bullets.push({ kind: 'fx', x, y, t: 0, dur, r0, r1, color });
+}
+
+export function addWallPair(d, side, speed, gapCenterY, gapH, width = 14, color = '#d99a24', outline = '#ffe9a8') {
+  const { box } = d;
+  const gy = Math.max(box.y + gapH / 2 + 10, Math.min(box.y + box.h - gapH / 2 - 10, gapCenterY));
+  const top = gy - gapH / 2, bottom = gy + gapH / 2;
+  const x = side === 'left' ? box.x - width - 4 : box.x + box.w + 4;
+  const vx = side === 'left' ? speed : -speed;
+  if (top > box.y + 1) d.bullets.push({ kind: 'wall', x, y: box.y - 4, w: width, h: top - box.y + 4, vx, color, outline });
+  if (bottom < box.y + box.h - 1) d.bullets.push({ kind: 'wall', x, y: bottom, w: width, h: box.y + box.h + 4 - bottom, vx, color, outline });
+}
+
+export function tickWarns(d, dt) {
+  let changed = false;
+  for (const w of d.bullets) {
+    if (w.kind === 'warn') {
+      w.t += dt;
+      if (w.t >= w.dur) {
+        w.dead = true; changed = true;
+        d.bullets.push({
+          kind: 'sting', x: w.x + Math.cos(w.ang) * (w.len + 4), y: w.y + Math.sin(w.ang) * (w.len + 4),
+          vx: Math.cos(w.ang) * w.speed, vy: Math.sin(w.ang) * w.speed,
+          r: w.r || 3, angle: w.ang, len: 13, color: ROSE[0], outline: ROSE[1],
+        });
+      }
+    } else if (w.kind === 'warnRing') {
+      w.t += dt;
+      if (w.t >= w.dur) { w.dead = true; changed = true; }
+    }
+  }
+  if (changed) d.bullets = d.bullets.filter((b) => !b.dead);
+}
+
+// warnBar/warnTarget/warnLine/fx/beam 시간 진행 (battleStepDodge 가 매 프레임 호출)
+export function advanceTimed(d, dt) {
+  for (const bl of d.bullets) {
+    if (bl.kind === 'warnBar' || bl.kind === 'warnTarget' || bl.kind === 'warnLine' || bl.kind === 'fx' || bl.kind === 'beam') bl.t += dt;
+  }
+}
+
+export function timedExpired(bl) {
+  if (bl.kind === 'warnBar' || bl.kind === 'warnTarget' || bl.kind === 'warnLine' || bl.kind === 'fx') return bl.t >= bl.dur;
+  if (bl.kind === 'beam') return bl.t >= bl.warnT + bl.dur;
+  return false;
+}
+
+function spawnHexRing(d, cx, cy, rad, speed, r = 4.2) {
+  for (let i = 0; i < 6; i++) {
+    const a = d.state.rot + i * Math.PI / 3;
+    addCircle(d, cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, Math.cos(a) * speed, Math.sin(a) * speed, r, HEXC[0], HEXC[1], 'hex');
+  }
+}
+
+function ringTelegraph(d, delay = 0.38) {
+  const { box } = d;
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  d.state.pendingRing = delay;
+  d.bullets.push({ kind: 'warnRing', x: cx, y: cy, rad: 14, t: 0, dur: delay, color: HEXC[0] });
+}
+
+function tickPendingRing(d, dt) {
+  if (d.state.pendingRing === undefined) return;
+  d.state.pendingRing -= dt;
+  if (d.state.pendingRing <= 0) {
+    d.state.pendingRing = undefined;
+    const { box } = d;
+    d.state.rot = (d.state.rot || 0) + Math.PI / 6;
+    spawnHexRing(d, box.x + box.w / 2, box.y + box.h / 2, 14, 46);
+  }
+}
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export const PATTERNS = {
+  // ── 튜토리얼 간고등어: 아주 느린 꿀방울 ────────────────────
+  tutorial: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      if (every(d.state, 'dropT', dt, 0.42, -0.35)) {
+        addCircle(d, box.x + 12 + rng() * (box.w - 24), box.y - 8, 0, 62 + rng() * 26, 4.5, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // ── 프록: "개굴개굴" — 위에서 물방울 + 아래에서 거품 ────────
+  frog_hop: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      if (every(d.state, 'dropT', dt, 0.5, -0.3)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, 0, 70 + rng() * 28, 4.5, FROG_C[0], FROG_C[1]);
+      }
+      if (every(d.state, 'bubT', dt, 0.7, -0.65)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y + box.h + 8, 0, -(52 + rng() * 20), 5, 'rgba(140,220,255,0.28)', '#bfe9ff', 'bubble');
+      }
+    },
+  },
+
+  // ── 날파리: "위잉위잉" — 중심 주위를 빙글빙글 도는 파리들 ──
+  fly_orbit: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (every(s, 'flyT', dt, 0.34, -0.3)) {
+        s.a = (s.a || rng() * Math.PI * 2) + 0.62;
+        const rad = 24 + rng() * 10;
+        const px = cx + Math.cos(s.a) * rad, py = cy + Math.sin(s.a) * rad * 0.8;
+        const spd = 58 + rng() * 16;
+        const tx = -Math.sin(s.a), ty = Math.cos(s.a) * 0.8;
+        addCircle(d, px, py, tx * spd + Math.cos(s.a) * 9, ty * spd + Math.sin(s.a) * 7, 3.4, '#8a9ab0', '#e3ecf8');
+      }
+      if (every(s, 'dropT', dt, 1.5, -1.2)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, 0, 74, 4.2, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // ── 아이스 고블린: "얼려버리기전에 가라…" — 고드름 비 + 얼음 벽 ──
+  ice_shard: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      if (every(d.state, 'iceT', dt, 0.30, -0.25)) {
+        const x = box.x + 8 + rng() * (box.w - 16);
+        addSting(d, x, box.y - 8, Math.PI / 2, 148 + rng() * 26, 3.2, 13, ICE);
+      }
+      if (every(d.state, 'wallT', dt, 2.4, -1.0)) {
+        d.state.side = d.state.side === 'left' ? 'right' : 'left';
+        addWallPair(d, d.state.side, 68, box.y + 24 + rng() * (box.h - 48), 42, 14, ICE[0], ICE[1]);
+      }
+      if (every(d.state, 'dropT', dt, 1.2, -0.9)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, 0, 70, 4.2, '#bfe9ff', '#ffffff', 'hex');
+      }
+    },
+  },
+
+  // ── 파이어 고블린: "스테이크가 되고싶어?" — 조준 불꽃 + 불티 ──
+  fire_burst: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      if (every(d.state, 'burstT', dt, 1.0, -0.3)) {
+        const edge = ['bottom', 'left', 'right', 'top'][Math.floor(rng() * 4)];
+        const { sx, sy, ang } = aimFromEdge(d, rng, edge);
+        for (let k = -1; k <= 1; k++) {
+          addCircle(d, sx, sy, Math.cos(ang + k * 0.16) * 118, Math.sin(ang + k * 0.16) * 118, 5, FIRE[0], FIRE[1]);
+        }
+      }
+      if (every(d.state, 'emberT', dt, 0.62, -0.4)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, (rng() - 0.5) * 24, 78 + rng() * 30, 3.4, '#ffb04a', '#ffe9c0');
+      }
+    },
+  },
+
+  // ── 대방어 1: 큰 대방어가 가로질러 지나가요 + 작은 물고기 ──
+  dfish: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'laneT', dt, 1.65, -0.5)) {
+        s.side = s.side === 'right' ? 'left' : 'right';
+        const laneY = box.y + 16 + rng() * (box.h - 32);
+        warnBar(d, box.x, laneY - 10, box.w, 20, 0.52, '#9fc8ff');
+        s.lanes = s.lanes || [];
+        s.lanes.push({ t: 0, dur: 0.52, y: laneY, side: s.side });
+      }
+      if (s.lanes && s.lanes.length) {
+        for (const L of s.lanes) {
+          L.t += dt;
+          if (L.t >= L.dur && !L.spawned) {
+            L.spawned = true;
+            const x = L.side === 'left' ? box.x - 16 : box.x + box.w + 16;
+            const vx = L.side === 'left' ? 98 : -98;
+            addFish(d, x, L.y, vx, 0, 11, FISH_DARK);
+          }
+        }
+        s.lanes = s.lanes.filter((L) => L.t < L.dur + 3.2);
+      }
+      if (every(s, 'dropT', dt, 0.62, -0.35)) {
+        addFish(d, box.x + 12 + rng() * (box.w - 24), box.y - 10, 0, 88 + rng() * 26, 4.6, FISH);
+      }
+    },
+  },
+
+  // ── 대방어 2: 꼬리 스윕! (예고 후 가로로 넓게 후려침) ────────
+  dtail: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'tailT', dt, 1.45, -0.55)) {
+        s.side = s.side === 'right' ? 'left' : 'right';
+        const y = clamp(d.y - 11, box.y + 2, box.y + box.h - 24);
+        warnBar(d, box.x, y, box.w, 22, 0.62, '#9fc8ff');
+        s.tails = s.tails || [];
+        s.tails.push({ t: 0, dur: 0.62, y, side: s.side });
+      }
+      if (s.tails && s.tails.length) {
+        for (const T of s.tails) {
+          T.t += dt;
+          if (T.t >= T.dur && !T.spawned) {
+            T.spawned = true;
+            const x = T.side === 'left' ? box.x - 28 : box.x + box.w + 6;
+            const vx = T.side === 'left' ? 400 : -400;
+            d.bullets.push({ kind: 'wall', x, y: T.y, w: 24, h: 22, vx, color: FISH_DARK[0], outline: FISH_DARK[1], tail: true });
+          }
+        }
+        s.tails = s.tails.filter((T) => T.t < T.dur + 1.6);
+      }
+      if (every(s, 'dropT', dt, 1.0, -0.6)) {
+        addCircle(d, box.x + 12 + rng() * (box.w - 24), box.y - 8, 0, 76, 4.5, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // ── Bee 스킬1: 독침이 위아래로 계속 나오는 스킬 ─────────────
+  bee_updown: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'upT', dt, 0.36, -0.3)) {
+        const x = box.x + 8 + rng() * (box.w - 16);
+        warnStingDir(d, x, box.y - 8, Math.PI / 2, 152, 0.24, 3, 26);
+      }
+      if (every(s, 'dnT', dt, 0.36, -0.48)) {
+        const x = box.x + 8 + rng() * (box.w - 16);
+        warnStingDir(d, x, box.y + box.h + 8, -Math.PI / 2, 152, 0.24, 3, 26);
+      }
+      if (every(s, 'dropT', dt, 1.4, -1.1)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, 0, 70, 4.2, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // ── Bee 스킬2: 독침이 마구 날아오는 스킬 ────────────────────
+  bee_storm: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'stT', dt, 0.15, -0.2)) {
+        const edges = ['top', 'bottom', 'left', 'right'];
+        const edge = edges[Math.floor(rng() * 4)];
+        const { sx, sy, ang } = aimFromEdge(d, rng, edge);
+        const a = rng() < 0.55 ? ang + (rng() - 0.5) * 0.7 : rng() * Math.PI * 2;
+        addSting(d, sx, sy, a, 138 + rng() * 46, 3, 12, ROSE);
+      }
+      if (every(s, 'aimT', dt, 1.15, -0.7)) {
+        const edges = ['left', 'right', 'top'];
+        const e = edges[(s.w = ((s.w || 0) + 1) % 3)];
+        warnSting(d, rng, e, 185, 0.42, -0.08, 3);
+        warnSting(d, rng, e, 185, 0.42, 0.08, 3);
+      }
+    },
+  },
+
+  // ── Bee 스킬3: 큰 독침이 위에서 박자있게 내려오는 스킬 ──────
+  bee_bigsting: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'beatT', dt, 0.72, -0.45)) {
+        const x = box.x + 14 + rng() * (box.w - 28);
+        warnBar(d, x - 8, box.y, 16, box.h, 0.42, BIGSTING[0]);
+        s.big = s.big || [];
+        s.big.push({ t: 0, dur: 0.42, x });
+      }
+      if (s.big && s.big.length) {
+        for (const B of s.big) {
+          B.t += dt;
+          if (B.t >= B.dur && !B.spawned) {
+            B.spawned = true;
+            addSting(d, B.x, box.y - 16, Math.PI / 2, 130, 7, 22, BIGSTING);
+          }
+        }
+        s.big = s.big.filter((B) => B.t < B.dur + 2.6);
+      }
+    },
+  },
+
+  // ── Bee 스킬4: 작은 꿀벌이 빔을 발사하는 스킬 (예고선 → 빔) ──
+  bee_beam: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'beamT', dt, 1.5, -0.6)) {
+        const x1 = box.x + 14 + rng() * (box.w * 0.42 - 14);
+        const x2 = box.x + box.w * 0.58 + rng() * (box.w * 0.42 - 14);
+        addBeam(d, x1 - 8, box.y, 16, box.h, 0.8, 0.32, BEAM);
+        addBeam(d, x2 - 8, box.y, 16, box.h, 0.8, 0.32, BEAM);
+        s.wav = (s.wav || 0) + 1;
+        if (s.wav % 2 === 0) {
+          const y = box.y + 16 + rng() * (box.h - 32);
+          addBeam(d, box.x, y - 8, box.w, 16, 0.8, 0.32, BEAM);
+        }
+      }
+      if (every(s, 'dropT', dt, 1.9, -1.5)) {
+        addCircle(d, box.x + 12 + rng() * (box.w - 24), box.y - 8, 0, 74, 4.2, HONEY[0], HONEY[1]);
+      }
+    },
+  },
+
+  // ── 사용자 스킬1: 간고등어를 사방에서 발사하는 스킬 ─────────
+  fish_fan: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'fanT', dt, 1.0, -0.3)) {
+        const edges = ['top', 'bottom', 'left', 'right'];
+        const start = Math.floor(rng() * 4);
+        for (let k = 0; k < 4; k++) {
+          const edge = edges[(start + k) % 4];
+          const { sx, sy, ang } = aimFromEdge(d, rng, edge);
+          addFish(d, sx, sy, Math.cos(ang) * 150, Math.sin(ang) * 150, 5.2, FISH);
+        }
+        if ((s.wave = (s.wave || 0) + 1) % 2 === 0) {
+          const { sx, sy, ang } = aimFromEdge(d, rng, 'top');
+          for (let k = -1; k <= 1; k++) addFish(d, sx, sy, Math.cos(ang + k * 0.24) * 132, Math.sin(ang + k * 0.24) * 132, 4.6, FISH);
+        }
+      }
+    },
+  },
+
+  // ── 사용자 스킬2: 대방어가 시계바늘처럼 돌아가는 스킬 ───────
+  defender_clock: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (s.ang === undefined) {
+        s.ang = -Math.PI / 2;
+        s.delay = 0.42;
+        d.bullets.push({ kind: 'warnRing', x: cx, y: cy, rad: 12, t: 0, dur: 0.42, color: FISH_DARK[1] });
+        d.bullets.push({ kind: 'warnLine', x1: cx, y1: cy, x2: cx, y2: box.y, t: 0, dur: 0.42, color: FISH_DARK[1] });
+      }
+      if (s.delay > 0) { s.delay -= dt; if (s.delay <= 0) tickRingOnly(d); return; }
+      s.ang += dt * 1.32; // 시계 초침처럼 회전
+      if (every(s, 'handT', dt, 0.085, 0)) {
+        for (let k = 0; k < 2; k++) {
+          const a = s.ang + k * Math.PI;
+          addFish(d, cx + Math.cos(a) * 11, cy + Math.sin(a) * 11, Math.cos(a) * 108, Math.sin(a) * 108, 5.4, FISH_DARK);
+        }
+      }
+    },
+  },
+
+  // ── 사용자 스킬3: 칼 대신 간고등어가 줄지어 쏟아지는 스킬 ────
+  fish_rain: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'waveT', dt, 0.52, -0.3)) {
+        s.wave = (s.wave || 0) + 1;
+        const cx = box.x + box.w / 2;
+        const gapW = 38;
+        const gapX = cx + Math.sin(s.wave * 0.82) * (box.w / 2 - 26);
+        const y0 = box.y - 12;
+        for (let x = box.x + 8; x <= box.x + box.w - 8; x += 17) {
+          if (Math.abs(x - gapX) < gapW / 2) continue;
+          const vy = 168 + rng() * 20;
+          addFish(d, x, y0 - rng() * 6, (x - cx) * 0.28, vy, 4.3, FISH);
+        }
+      }
+    },
+  },
+
+  // ── 사용자 스킬4: 간고등어와 1대1 대결 (작은 간고등어가 돌진!) ──
+  fish_duel: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (!s.f) {
+        s.f = { kind: 'circle', shape: 'fish', r: 8, x: box.x + box.w / 2, y: box.y + 18, vx: 0, vy: 0, color: FISH[0], outline: '#ffffff' };
+        d.bullets.push(s.f);
+        s.mode = 'idle'; s.t = 0; s.cd = 0.75; s.bounce = 0;
+      }
+      const f = s.f;
+      s.t += dt;
+      if (every(s, 'dropT', dt, 1.6, -1.4)) {
+        addCircle(d, box.x + 12 + rng() * (box.w - 24), box.y - 8, 0, 84, 4.0, HONEY[0], HONEY[1]);
+      }
+      if (s.mode === 'idle') {
+        f.vx = 0; f.vy = 0;
+        f.y = box.y + 18 + Math.sin(t * 5) * 2;
+        if (s.t >= s.cd) {
+          s.mode = 'aim'; s.t = 0;
+          s.aimAng = Math.atan2(d.y - f.y, d.x - f.x);
+          warnLine(d, f.x, f.y, f.x + Math.cos(s.aimAng) * (box.w + 40), f.y + Math.sin(s.aimAng) * (box.w + 40), 0.34, ROSE[0]);
+        }
+      } else if (s.mode === 'aim') {
+        if (s.t >= 0.34) {
+          s.mode = 'dash'; s.t = 0; s.bounce = 3;
+          f.vx = Math.cos(s.aimAng) * 178; f.vy = Math.sin(s.aimAng) * 178;
+        }
+      } else if (s.mode === 'dash') {
+        // 벽 반사는 battle 이동 후 좌표를 보고 보정
+        if (f.x < box.x + f.r) { f.x = box.x + f.r; f.vx = Math.abs(f.vx); s.bounce--; }
+        if (f.x > box.x + box.w - f.r) { f.x = box.x + box.w - f.r; f.vx = -Math.abs(f.vx); s.bounce--; }
+        if (f.y < box.y + f.r) { f.y = box.y + f.r; f.vy = Math.abs(f.vy); s.bounce--; }
+        if (f.y > box.y + box.h - f.r) { f.y = box.y + box.h - f.r; f.vy = -Math.abs(f.vy); s.bounce--; }
+        if (s.bounce <= 0 || s.t > 2.2) { s.mode = 'return'; s.t = 0; f.vx = 0; f.vy = 0; }
+      } else if (s.mode === 'return') {
+        const hx = box.x + box.w / 2, hy = box.y + 18;
+        const dx = hx - f.x, dy = hy - f.y, dist = Math.hypot(dx, dy);
+        const sp = 130 * dt;
+        if (dist <= sp + 0.5) { f.x = hx; f.y = hy; s.mode = 'idle'; s.t = 0; s.cd = 0.55; }
+        else { f.x += dx / dist * sp; f.y += dy / dist * sp; }
+      }
+    },
+  },
+
+  // ── 사용자 스킬5: 대방어가 꼬리로 플레이어를 치는 스킬 ──────
+  defender_tail: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'tailT', dt, 1.32, -0.55)) {
+        s.side = s.side === 'right' ? 'left' : 'right';
+        const y = clamp(d.y - 11, box.y + 2, box.y + box.h - 24);
+        warnBar(d, box.x, y, box.w, 22, 0.6, FISH_DARK[1]);
+        s.tails = s.tails || [];
+        s.tails.push({ t: 0, dur: 0.6, y, side: s.side });
+      }
+      if (s.tails && s.tails.length) {
+        for (const T of s.tails) {
+          T.t += dt;
+          if (T.t >= T.dur && !T.spawned) {
+            T.spawned = true;
+            const x = T.side === 'left' ? box.x - 28 : box.x + box.w + 6;
+            const vx = T.side === 'left' ? 420 : -420;
+            d.bullets.push({ kind: 'wall', x, y: T.y, w: 24, h: 22, vx, color: FISH_DARK[0], outline: FISH_DARK[1], tail: true });
+          }
+        }
+        s.tails = s.tails.filter((T) => T.t < T.dur + 1.5);
+      }
+      if (every(s, 'dropT', dt, 0.95, -0.6)) {
+        addFish(d, box.x + 12 + rng() * (box.w - 24), box.y - 10, 0, 88 + rng() * 24, 4.4, FISH);
+      }
+    },
+  },
+
+  // ── 사용자 스킬6: 간고등어가 미사일이 돼서 날아가는 스킬 ────
+  fish_missile: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      s.missiles = s.missiles || [];
+      if (every(s, 'misT', dt, 1.05, -0.35)) {
+        const tx = clamp(d.x + (rng() - 0.5) * 34, box.x + 12, box.x + box.w - 12);
+        const ty = clamp(d.y + (rng() - 0.5) * 34, box.y + 12, box.y + box.h - 12);
+        warnTarget(d, tx, ty, 12, 0.7, '#ff8a3a');
+        s.missiles.push({ t: 0, dur: 0.7, tx, ty, launched: false });
+      }
+      for (const m of s.missiles) {
+        m.t += dt;
+        if (!m.launched && m.t >= m.dur) {
+          m.launched = true;
+          const edge = ['top', 'left', 'right', 'bottom'][Math.floor(rng() * 4)];
+          let sx, sy;
+          if (edge === 'top') { sx = clamp(m.tx + (rng() - 0.5) * 60, box.x + 8, box.x + box.w - 8); sy = box.y - 14; }
+          else if (edge === 'bottom') { sx = clamp(m.tx + (rng() - 0.5) * 60, box.x + 8, box.x + box.w - 8); sy = box.y + box.h + 14; }
+          else if (edge === 'left') { sx = box.x - 14; sy = clamp(m.ty + (rng() - 0.5) * 40, box.y + 8, box.y + box.h - 8); }
+          else { sx = box.x + box.w + 14; sy = clamp(m.ty + (rng() - 0.5) * 40, box.y + 8, box.y + box.h - 8); }
+          const ang = Math.atan2(m.ty - sy, m.tx - sx);
+          const bl = { kind: 'circle', shape: 'fish', r: 6.2, x: sx, y: sy, vx: Math.cos(ang) * 208, vy: Math.sin(ang) * 208, color: '#ff8a3a', outline: '#ffe1b0' };
+          d.bullets.push(bl);
+          m.bullet = bl;
+          m.trailT = 0;
+        }
+        if (m.launched && m.bullet) {
+          m.trailT = (m.trailT || 0) + dt;
+          if (m.trailT > 0.045) { m.trailT = 0; addFx(d, m.bullet.x, m.bullet.y, 1.5, 4.5, 0.22, 'rgba(255,180,90,0.7)'); }
+          const dist = Math.hypot(m.bullet.x - m.tx, m.bullet.y - m.ty);
+          if (dist < 11 || m.t > m.dur + 2.6) {
+            // 폭발!
+            const bx = m.bullet.x, by = m.bullet.y;
+            d.bullets = d.bullets.filter((b) => b !== m.bullet);
+            m.bullet = null; m.done = true;
+            addFx(d, bx, by, 5, 28, 0.3, '#ffd24a');
+            const base = rng() * Math.PI;
+            for (let k = 0; k < 6; k++) {
+              const a = base + k * Math.PI / 3;
+              addCircle(d, bx, by, Math.cos(a) * 72, Math.sin(a) * 72, 3.5, HONEY[0], HONEY[1]);
+            }
+          }
+        }
+      }
+      s.missiles = s.missiles.filter((m) => !m.done);
+    },
+  },
+};
+
+function tickRingOnly(d) {
+  // defender_clock 시작 예고만 정리 (실제 탄은 update 가 생성)
+  d.bullets = d.bullets.filter((b) => b.kind !== 'warnRing' || b.t < b.dur);
+}
+
+export const PATTERN_IDS = Object.keys(PATTERNS);

@@ -1,0 +1,103 @@
+/* Bee-tale 스타일 — 픽셀 캔버스 + 모바일 가상 버튼 + 투터치 줌 방지 */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  overflow: hidden;
+  background: #0a0704;
+  color: #ffe9a8;
+  font-family: 'Galmuri11', 'DungGeunMo', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  touch-action: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app { position: fixed; inset: 0; overflow: hidden; background: radial-gradient(circle at 50% 35%, #1d1308 0%, #0a0704 70%); }
+
+#game {
+  position: absolute;
+  display: block;
+  background: #000;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px #3a2410, 0 12px 34px rgba(0, 0, 0, .65);
+}
+
+/* 가상 패드 — 터치 기기에서만 표시 */
+#touch { display: none; }
+body.touch #touch { display: block; }
+
+#dpad {
+  position: fixed;
+  width: 132px; height: 132px;
+  display: grid;
+  grid-template-columns: 44px 44px 44px;
+  grid-template-rows: 44px 44px 44px;
+  z-index: 20;
+  touch-action: none;
+}
+body.portrait #dpad { left: calc(16px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); }
+body.landscape #dpad { left: calc(6px + env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); }
+
+.dpad-btn {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; font-weight: 900;
+  color: #ffe9a8;
+  background: linear-gradient(170deg, rgba(96, 62, 20, .92), rgba(36, 22, 8, .94));
+  border: 2px solid rgba(255, 220, 140, .55);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 235, 180, .25);
+  touch-action: none;
+  padding: 0; margin: 0;
+  -webkit-user-select: none; user-select: none;
+  font-family: inherit;
+}
+.dpad-btn.up { grid-column: 2; grid-row: 1; }
+.dpad-btn.left { grid-column: 1; grid-row: 2; }
+#dpad-center { grid-column: 2; grid-row: 2; display: flex; align-items: center; justify-content: center; }
+#dpad-center::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle, #ffd24a 0%, #8a5a14 70%); opacity: .7; }
+.dpad-btn.right { grid-column: 3; grid-row: 2; }
+.dpad-btn.down { grid-column: 2; grid-row: 3; }
+.dpad-btn.active { background: linear-gradient(170deg, rgba(255, 200, 80, .95), rgba(150, 96, 20, .95)); color: #2a1604; transform: scale(.94); }
+
+#actions {
+  position: fixed;
+  width: 138px; height: 132px;
+  z-index: 20;
+  touch-action: none;
+}
+body.portrait #actions { right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); }
+body.landscape #actions { right: calc(6px + env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); }
+
+#btn-menu {
+  position: absolute; top: 0; right: 0;
+  height: 30px; padding: 0 14px;
+  font-size: 12px; border-radius: 999px;
+}
+#act-main {
+  position: absolute; right: 0; bottom: 0;
+  display: flex; align-items: flex-end; gap: 8px;
+}
+.act-btn {
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 900; font-family: inherit;
+  color: #ffe9a8;
+  background: linear-gradient(170deg, rgba(110, 72, 22, .94), rgba(40, 24, 8, .96));
+  border: 2px solid rgba(255, 224, 150, .7);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 235, 180, .3);
+  touch-action: none;
+  padding: 0; margin: 0;
+  -webkit-user-select: none; user-select: none;
+}
+.act-btn.z { width: 68px; height: 68px; border-radius: 50%; font-size: 22px; background: linear-gradient(170deg, rgba(255, 190, 60, .96), rgba(170, 100, 20, .96)); color: #2a1604; border-color: #fff0c0; }
+.act-btn.x { width: 52px; height: 52px; border-radius: 50%; font-size: 17px; }
+.act-btn.menu { color: #ffe9a8; }
+.act-btn.active { transform: scale(.93); filter: brightness(1.25); }
+
+/* 세로/가로 회전 시 캔버스만 다시 배치되며, 캔버스·버튼 모두 touch-action:none */
+canvas, button { -webkit-tap-highlight-color: transparent; }
