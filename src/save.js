@@ -1,7 +1,7 @@
 // Bee-tale 세이브/로드 (순수 모듈 — storage 는 localStorage 또는 테스트용 mock)
-import { SAVE_KEY, SAVE_VERSION, statsForLv, statsForChar, charFor, CHARACTER_IDS, ITEMS, levelForExp, EXP_TABLE, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG } from './config.js?v=2';
-import { ZONES, tileAt, isSolidTile, mapWidth, mapHeight } from './maps.js?v=2';
-import { TILE } from './config.js?v=2';
+import { SAVE_KEY, SAVE_VERSION, statsForLv, statsForChar, charFor, CHARACTER_IDS, ITEMS, levelForExp, EXP_TABLE, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG } from './config.js?v=3';
+import { ZONES, tileAt, isSolidTile, mapWidth, mapHeight } from './maps.js?v=3';
+import { TILE } from './config.js?v=3';
 
 export const DIRS = ['down', 'left', 'right', 'up'];
 

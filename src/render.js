@@ -1,12 +1,12 @@
 // Bee-tale 렌더러 — 오버월드 타일/오브젝트, 전투 화면, UI, 텍스트
-import { VW, VH, TILE, BOX, CMD_Y, CMD_H, ITEMS, PLAYER_NAME, ROUTE_LABEL, EXTRA_STAGES, CHARACTERS, charFor, statsForChar } from './config.js?v=2';
-import { tileAt, mapWidth } from './maps.js?v=2';
-import { hash2 } from './world.js?v=2';
-import { parseRich } from './text.js?v=2';
-import { CHAMPION_ENDING } from './story.js?v=2';
+import { VW, VH, TILE, BOX, CMD_Y, CMD_H, ITEMS, PLAYER_NAME, ROUTE_LABEL, EXTRA_STAGES, CHARACTERS, charFor, statsForChar } from './config.js?v=3';
+import { tileAt, mapWidth } from './maps.js?v=3';
+import { hash2 } from './world.js?v=3';
+import { parseRich } from './text.js?v=3';
+import { CHAMPION_ENDING } from './story.js?v=3';
 import {
   drawEnemySprite, drawOverworldChar, drawHeroSprite, drawSaveFlower, drawSign, drawStatue,
-} from './sprites.js?v=2';
+} from './sprites.js?v=3';
 
 export const FONT = "'Galmuri11','DungGeunMo','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',system-ui,sans-serif";
 

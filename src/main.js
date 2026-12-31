@@ -1,27 +1,27 @@
 // Bee-tale 메인 게임 루프 — 오버월드/대화/상점/메뉴/전투/엔딩/입력/레이아웃
-import { VW, VH, TILE, PLAYER_SPEED, ITEMS, ITEM_MAX, SHOP_STOCK, ENC_MIN_DIST, ENC_STEP, SAVE_KEY, ROUTE_LABEL, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG, CHARACTERS, CHARACTER_IDS, CHARACTER_KEY, charFor, charIndexOf, statsForChar, statsForLv } from './config.js?v=2';
-import { ZONES, mapWidth, mapHeight } from './maps.js?v=2';
+import { VW, VH, TILE, PLAYER_SPEED, ITEMS, ITEM_MAX, SHOP_STOCK, ENC_MIN_DIST, ENC_STEP, SAVE_KEY, ROUTE_LABEL, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG, CHARACTERS, CHARACTER_IDS, CHARACTER_KEY, charFor, charIndexOf, statsForChar, statsForLv } from './config.js?v=3';
+import { ZONES, mapWidth, mapHeight } from './maps.js?v=3';
 import {
   NPCS, OPENING_LINES, OPENING_TEXT, ENDINGS, CREDITS, DEFENDER_INTRO_LINES, BEE_INTRO_LINES,
   BEE_SPARE_TEXT, USER_INTRO_LINES, USER_KILL_TEXT, ROUTE_LOCKED, DEFENDER_AFTER,
-  CHAMPION_ENDING, EXTRA_CLEAR_LINES, EXTRA_UNLOCK_NOTICE,
-} from './story.js?v=2';
-import { stripRich } from './text.js?v=2';
+  CHAMPION_ENDING, EXTRA_CLEAR_LINES, EXTRA_UNLOCK_NOTICE, resolveRoute,
+} from './story.js?v=3';
+import { stripRich } from './text.js?v=3';
 import {
   defaultSave, loadFromStorage, saveToStorage, hasSave, saveSummary,
   isExtraUnlocked, extraStageUnlocked, extraStageCleared, extraProgressOf,
-} from './save.js?v=2';
-import { createTouchGuard } from './touchguard.js?v=2';
+} from './save.js?v=3';
+import { createTouchGuard } from './touchguard.js?v=3';
 import {
   moveWithCollision, clampCamera, checkExit, checkTrigger, pickInteractable,
   createEncounterMeter, stepEncounterMeter, tileUnder,
-} from './world.js?v=2';
-import * as B from './battle.js?v=2';
-import { AudioEngine } from './audio.js?v=2';
+} from './world.js?v=3';
+import * as B from './battle.js?v=3';
+import { AudioEngine } from './audio.js?v=3';
 import {
   Renderer, renderOverworld, renderBattle, renderTitle, renderIntro, renderShop,
   renderPauseMenu, renderGameOver, renderEnding, renderExtraSelect, renderCharSelect,
-} from './render.js?v=2';
+} from './render.js?v=3';
 
 const NPC_PITCH = { arom: 2, jangdol: -1, monggeul: 1, kongi: 3, wing: 2, guard: -2 };
 const DIR_VEC = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
@@ -730,9 +730,14 @@ export class Game {
     }
   }
 
+  // 루트는 한 번만 확정된다 — 이미 확정된 루트(불살/몰살)는 어떤 전투에서도 덮어쓰지 않는다.
   setRoute(route) {
-    this.state.route = route;
-    this.state.flags.route = route;
+    if (!this.state) return false;
+    const next = resolveRoute(this.state.route, route === 'pacifist' ? 'spare' : route === 'genocide' ? 'kill' : null);
+    if (!next || next === this.state.route) { this.state.flags.route = this.state.route || this.state.flags.route; return false; }
+    this.state.route = next;
+    this.state.flags.route = next;
+    return true;
   }
 
   interactSave() {
@@ -1032,8 +1037,8 @@ export class Game {
         this.audio.sfx('slash');
         if (ev.blocked) { this.later(0.16, () => this.audio.sfx('cancel')); }
         else { this.enemyHurtT = 0.35; this.later(0.2, () => this.audio.sfx('hitEnemy')); }
-        // 튜토리얼 간고등어전에서 FIGHT를 쓰면 몰살모드 확정!
-        if (this.battle && this.battle.enemy.tutorial && !this.state.route) this.setRoute('genocide');
+        // 루트는 여기서 확정하지 않는다 — 튜토리얼 간고등어전이 "끝난 결과"(처치=몰살 / 자비=불살)로만
+        // finishBattle 에서 한 번 확정한다. (FIGHT 를 눌렀다가 마음이 바뀌어 MERCY 로 살려 줘도 몰살로 뒤집히지 않게)
         break;
       case 'hurt': this.audio.sfx('hurt'); this.shakeT = 0.28; break;
       case 'enemy_turn': this.audio.sfx('shrink'); this.enemyTalkT = 2.2; this.battleBubbleT = 2.2; break;
@@ -1121,8 +1126,10 @@ export class Game {
     if (extraStage) { this.finishExtraBattle(extraStage, res); return; }
 
     if (eid === 'tutorial_fish') {
-      if (res === 'spare' && !this.state.route) this.setRoute('pacifist');
-      if (res === 'kill' && !this.state.route) this.setRoute('genocide');
+      // 공식 규칙: 첫 간고등어를 FIGHT로 처치 → 몰살모드 / MERCY(자비)로 살려 주면 → 불살모드.
+      // 튜토리얼이 끝난 실제 결과(res)로만 확정하고, 이미 확정된 루트는 그대로 둔다.
+      const next = resolveRoute(this.state.route, res === 'spare' ? 'spare' : res === 'kill' ? 'kill' : null);
+      if (next && next !== this.state.route) this.setRoute(next);
       this.openDialogue({ lines: ROUTE_LOCKED[this.state.route] || ['* 길이 열렸어요.'] });
     } else if (eid === 'defender') {
       this.state.flags.defender_done = true;

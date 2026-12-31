@@ -97,7 +97,7 @@ export const ENEMIES = {
   // ── 튜토리얼 몬스터: 간고등어 ──────────────────────────────
   tutorial_fish: {
     id: 'tutorial_fish', name: '간고등어', short: '간고등어', sprite: 'fish',
-    hp: 28, atk: 2, def: 0, exp: 5, gold: 5, boss: false,
+    hp: 28, atk: 2, def: 0, exp: 5, gold: 5, boss: false, bgm: 'tut_fish',
     tutorial: true, noFlee: true, spareFlags: [],
     introLines: [
       '* 간고등어가 길을 막아섰어요!',
@@ -130,7 +130,7 @@ export const ENEMIES = {
   // ── 몹1 그룹 (4종) — 자비로 살릴 때 모두 "고마워" ──────────
   frog: {
     id: 'frog', name: '프록', short: '프록', sprite: 'frog',
-    hp: 32, atk: 3, def: 1, exp: 10, gold: 8, boss: false,
+    hp: 32, atk: 3, def: 1, exp: 10, gold: 8, boss: false, bgm: 'mob_frog',
     intro: '* 프록이 폴짝 튀어나왔어요! "개굴개굴."',
     flavor: [
       '* 프록: "개굴개굴."',
@@ -154,7 +154,7 @@ export const ENEMIES = {
   },
   fly: {
     id: 'fly', name: '날파리', short: '날파리', sprite: 'fly',
-    hp: 24, atk: 3, def: 0, exp: 8, gold: 6, boss: false,
+    hp: 24, atk: 3, def: 0, exp: 8, gold: 6, boss: false, bgm: 'mob_fly',
     intro: '* 날파리가 윙윙거리며 다가와요! "위잉위잉."',
     flavor: [
       '* 날파리: "위잉위잉."',
@@ -178,7 +178,7 @@ export const ENEMIES = {
   },
   icegoblin: {
     id: 'icegoblin', name: '아이스 고블린', short: '아이스 고블린', sprite: 'icegoblin',
-    hp: 48, atk: 4, def: 2, exp: 18, gold: 14, boss: false,
+    hp: 48, atk: 4, def: 2, exp: 18, gold: 14, boss: false, bgm: 'mob_ice',
     intro: '* 아이스 고블린이 서늘한 숨을 내쉬며 나타났어요! "얼려버리기전에 가라…"',
     flavor: [
       '* 아이스 고블린: "얼려버리기전에 가라…"',
@@ -202,7 +202,7 @@ export const ENEMIES = {
   },
   firegoblin: {
     id: 'firegoblin', name: '파이어 고블린', short: '파이어 고블린', sprite: 'firegoblin',
-    hp: 48, atk: 4, def: 2, exp: 18, gold: 14, boss: false,
+    hp: 48, atk: 4, def: 2, exp: 18, gold: 14, boss: false, bgm: 'mob_fire',
     intro: '* 파이어 고블린이 이글이글 불꽃을 뿜으며 나타났어요! "스테이크가 되고싶어?"',
     flavor: [
       '* 파이어 고블린: "스테이크가 되고싶어?"',
@@ -228,7 +228,7 @@ export const ENEMIES = {
   // ── 중간보스: 대방어 ───────────────────────────────────────
   defender: {
     id: 'defender', name: '대방어', short: '대방어', sprite: 'defender',
-    hp: 140, atk: 6, def: 3, exp: 80, gold: 55, boss: true,
+    hp: 140, atk: 6, def: 3, exp: 80, gold: 55, boss: true, bgm: 'boss_defender',
     intro: '* 대방어가 묵직한 몸집으로 길을 막아섰어요!',
     flavor: [
       '* 대방어: "뭘봐."',
@@ -259,7 +259,7 @@ export const ENEMIES = {
   // ── 불살모드 최종 보스: Bee (죽일 수 없음, 자비로만 살려 줄 수 있음) ──
   bee_final: {
     id: 'bee_final', name: 'Bee', short: 'Bee', sprite: 'bee_final',
-    hp: 999, atk: 6, def: 4, exp: 0, gold: 0, boss: true, final: true, noKill: true, cycle: true,
+    hp: 999, atk: 6, def: 4, exp: 0, gold: 0, boss: true, final: true, noKill: true, cycle: true, bgm: 'boss_bee',
     spareFlags: [],
     intro: '* 왜 인간이 여기에 있지? 인간은 다죽어야해… 이제 마지막이야… [r]인간[/r]!',
     flavor: [
@@ -291,7 +291,7 @@ export const ENEMIES = {
   // ── 몰살모드 최종 보스: 간고등어,대방어 사용자 ─────────────
   user: {
     id: 'user', name: '간고등어,대방어 사용자', short: '사용자', sprite: 'user',
-    hp: 260, atk: 7, def: 4, exp: 250, gold: 200, boss: true, final: true, unsaveable: true, cycle: true,
+    hp: 260, atk: 7, def: 4, exp: 250, gold: 200, boss: true, final: true, unsaveable: true, cycle: true, bgm: 'boss_user',
     spareFlags: [],
     intro: '* 간고등어,대방어 사용자가 천천히 걸어나섰어요!',
     flavor: [
@@ -365,7 +365,7 @@ export const ENEMIES = {
   // 다중 날개·불꽃/에너지 가시 오라 · 뒤쪽으로 방사형으로 뻗는 꼬리/독침 광선
   bee_god: {
     id: 'bee_god', name: 'BEE game의 신', short: 'BEE game의 신', sprite: 'bee_god',
-    hp: 190, atk: 5, def: 2, exp: 200, gold: 160, boss: true, cycle: true, extra: 2, bgm: 'extra_boss',
+    hp: 190, atk: 5, def: 2, exp: 200, gold: 160, boss: true, cycle: true, extra: 2, bgm: 'boss_god',
     spareFlags: ['pray', 'awe'],
     intro: '* BEE game의 신: "잘 왔다, 도전자여. …하지만 나는 BEE game의 신. 내 심판은 자비롭지 않다."',
     introLines: [

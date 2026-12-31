@@ -3,7 +3,7 @@
 //            'T' 기둥/수정/등불(고체)  'H' 돌집(고체)  'F' 울타리(고체)
 // 가로 1타일 = 16px. row 길이는 모두 같아야 하며 validateMaps()로 검사한다.
 // 세계관: 꿀벌·꿀 테마 없이, 언더테일처럼 신비로운 지하 판타지 세계 (고대 유적 · 수정 회랑 · 지하 마을 · 바람의 길 · 심판의 복도)
-import { TILE } from './config.js?v=2';
+import { TILE } from './config.js?v=3';
 
 export const SOLID_TILES = new Set(['#', '~', 'T', 'H', 'F']);
 export const ENCOUNTER_TILE = '*';

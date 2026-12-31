@@ -1,8 +1,8 @@
-// Bee-tale ?v=2 QA — 도전 3단계(해금·순차 진행·보스 3종·완전정복) + 플레이어 캐릭터 5종 + 맵 리디자인 + Bee 얼굴 확대 캡처
+// Bee-tale ?v=3 QA — 도전 3단계(해금·순차 진행·보스 3종·완전정복) + 플레이어 캐릭터 5종 + 맵 리디자인 + Bee 얼굴 확대 캡처
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=2`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=3`;
 const OUT = '/workspace/render-local/beetale-extra';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;

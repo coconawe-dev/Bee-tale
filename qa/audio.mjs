@@ -1,9 +1,9 @@
-// Bee-tale ?v=2 오디오 QA — iOS/iPadOS Safari 무음 대응(오디오 세션 playback · resume · 무음버퍼 언락) +
+// Bee-tale ?v=3 오디오 QA — iOS/iPadOS Safari 무음 대응(오디오 세션 playback · resume · 무음버퍼 언락) +
 // 마스터 버스 실제 출력 RMS 측정 (타이틀/오버월드/전투/보스/도전 보스/효과음) + 소리 버튼 UI 상태
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=2`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=3`;
 const OUT = '/workspace/render-local/beetale-audio';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -76,7 +76,8 @@ async function measure(ms = 1000) {
 const fmt = (m) => `peak ${m.peak.toFixed(4)} · avg ${m.avg.toFixed(4)} · peakAbs ${m.peakAbs.toFixed(3)}`;
 
 // 3) 트랙별 BGM RMS (타이틀/오버월드/마을/일반전투/보스/승리/게임오버/도전 보스 2곡)
-const TRACKS_EXPECT = ['title', 'overworld', 'village', 'battle', 'boss', 'victory', 'gameover', 'extra_boss', 'infinity'];
+const TRACKS_EXPECT = ['title', 'overworld', 'village', 'battle', 'boss', 'victory', 'gameover',
+  'tut_fish', 'mob_frog', 'mob_fly', 'mob_ice', 'mob_fire', 'boss_defender', 'boss_bee', 'boss_user', 'boss_god', 'extra_boss', 'infinity'];
 const trackRms = {};
 for (const id of TRACKS_EXPECT) {
   await ev((tid) => { const a = __beetale.audio; a.stopBgm(); a.playBgm(tid); }, id);
@@ -98,7 +99,7 @@ const owRms = await measure(900);
 check(owRms.peak > 0.02, `오버월드 BGM 실측: ${fmt(owRms)}`);
 
 const bossBgm = {};
-for (const [eid, expect] of [['queen_bee', 'extra_boss'], ['bee_god', 'extra_boss'], ['infinity_bee', 'infinity'], ['bee_final', 'boss'], ['user', 'boss']]) {
+for (const [eid, expect] of [['tutorial_fish', 'tut_fish'], ['frog', 'mob_frog'], ['fly', 'mob_fly'], ['icegoblin', 'mob_ice'], ['firegoblin', 'mob_fire'], ['defender', 'boss_defender'], ['bee_final', 'boss_bee'], ['user', 'boss_user'], ['queen_bee', 'extra_boss'], ['bee_god', 'boss_god'], ['infinity_bee', 'infinity']]) {
   await ev((e) => { __beetale.startBattle(e, { seed: 3 }); }, eid);
   await sleep(650); // 등장 효과음 포함 구간
   const info = await ev(() => ({ track: __beetale.audio.trackId, playing: __beetale.audio.isPlaying, playingTrack: __beetale.audio.playingTrack }));
@@ -134,10 +135,13 @@ check(un.muted === false && un.btn === '🔊' && un.status === 'playing' && un.p
 check(mUn.peak > 0.02, `해제 후 출력 복귀: ${fmt(mUn)}`);
 
 // 6) iOS 'interrupted'/'suspended' 시뮬레이션: suspend → 잠금 대기 UI('🔈') + 스케줄러 정지 → 주기 점검(700ms)·statechange 로 자동 resume·BGM 재개
+// 관찰 창(90ms) 동안 700ms 주기 점검 타이머가 먼저 resume() 시키지 않도록 잠시 멈춰 두고, 관찰 후 다시 켠다
+await ev(() => { const a = __beetale.audio; if (a._watchTimer) { clearInterval(a._watchTimer); a._watchTimer = null; } });
 await ev(() => __beetale.audio.ctx.suspend());
 await sleep(90);
 const susp = await ev(() => ({ state: __beetale.audio.ctx.state, status: __beetale.audio.status(), btn: document.getElementById('btn-sound').textContent, waiting: document.getElementById('btn-sound').classList.contains('waiting'), playing: __beetale.audio.isPlaying, track: __beetale.audio.trackId }));
 check(susp.status === 'locked' && susp.btn === '🔈' && susp.waiting && susp.playing === false, `suspend(중단) 감지: state=${susp.state} · 버튼 '${susp.btn}' 잠금 대기 · 스케줄러 정지`);
+await ev(() => { const a = __beetale.audio; if (!a._watchTimer) a._watchTimer = setInterval(() => a._watchState(), 700); });
 await sleep(1400);
 const resumed = await ev(() => ({ state: __beetale.audio.ctx.state, status: __beetale.audio.status(), btn: document.getElementById('btn-sound').textContent, muted: __beetale.audio.muted, playing: __beetale.audio.isPlaying, track: __beetale.audio.trackId, playingTrack: __beetale.audio.playingTrack }));
 const mRes = await measure(800);
@@ -161,7 +165,7 @@ check(woke.state === 'running' && woke.playing, `wake() 복귀 → state=${woke.
 
 // 8) 상태 요약 출력
 console.log('\n── 오디오 RMS 요약 (master 버스, 0~1) ──');
-for (const id of TRACKS_EXPECT) console.log(`  BGM ${id.padEnd(11)} peak ${trackRms[id].peak.toFixed(4)}  avg ${trackRms[id].avg.toFixed(4)}  peakAbs ${trackRms[id].peakAbs.toFixed(3)}`);
+for (const id of TRACKS_EXPECT) console.log(`  BGM ${id.padEnd(14)} peak ${trackRms[id].peak.toFixed(4)}  avg ${trackRms[id].avg.toFixed(4)}  peakAbs ${trackRms[id].peakAbs.toFixed(3)}`);
 for (const [k, v] of Object.entries(bossBgm)) console.log(`  전투 ${k.padEnd(12)} peak ${v.peak.toFixed(4)}  avg ${v.avg.toFixed(4)}  peakAbs ${v.peakAbs.toFixed(3)}`);
 console.log(`  오버월드 BGM           peak ${owRms.peak.toFixed(4)}  avg ${owRms.avg.toFixed(4)}`);
 

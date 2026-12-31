@@ -3,7 +3,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=2`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=3`;
 const OUT = '/workspace/render-local/beetale-story';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -210,7 +210,7 @@ await pa.screenshot({ path: `${OUT}/A04-defender-bubwo.png` });
 await A.skipDialogue(); await sleep(250);
 cur = await A.st();
 check(cur.mode === 'battle' && cur.b.enemyId === 'defender', '대방어 대화 후 전투 시작');
-check(await pa.evaluate(() => __beetale.audio.playingTrack === 'boss'), '보스 BGM 재생');
+check(await pa.evaluate(() => __beetale.audio.playingTrack === 'boss_defender'), '대방어 전용 BGM(boss_defender) 재생');
 await sleep(200);
 await pa.screenshot({ path: `${OUT}/A05-defender-battle.png` });
 await A.skipMsgs(['menu']);
@@ -282,6 +282,7 @@ if (curAfter.mode === 'battle' && curAfter.b.phase === 'msg') await A.skipMsgs([
 curAfter = await A.st();
 if (curAfter.mode === 'battle' && curAfter.b.phase === 'dodge') { await A.passDodge(); await A.skipMsgs(['menu', 'done']); }
 check((await A.st()).mode === 'battle' && (await A.st()).b.enemyId === 'bee_final' && (await A.st()).b.hp === hpBefore, 'Bee FIGHT 후에도 HP 불변 · 격파 불가');
+check((await A.st()).route === 'pacifist' && await pa.evaluate(() => __beetale.state.flags.route === 'pacifist'), 'Bee FIGHT 후에도 불살모드(pacifist) 유지');
 // 자비 → 승리
 await pa.evaluate(() => { __beetale.battle.cmdIdx = 3; });
 await A.press('z', 120); await A.press('z', 140);
@@ -359,7 +360,7 @@ await B.press('z', 100);
 await pb.evaluate(() => { const bt = __beetale.battle; if (bt && bt.aim) bt.aim.pos = 0.5; });
 await B.press('z', 100);
 await sleep(100);
-check((await B.st()).route === 'genocide' && await pb.evaluate(() => __beetale.state.flags.route === 'genocide'), '튜토리얼에서 FIGHT 사용 → 즉시 몰살모드 확정');
+check((await B.st()).route === null, '튜토리얼 FIGHT 연출 중에는 아직 루트 미정 (결과로만 확정)');
 await sleep(900);
 await pb.screenshot({ path: `${OUT}/B01-tutorial-fight.png` });
 await B.skipMsgs(['done', 'menu']);
@@ -369,6 +370,7 @@ for (let i = 0; i < 14; i++) { if ((await B.st()).mode === 'overworld') break; a
 await sleep(150);
 cur = await B.st();
 const routeDlgB = await pb.evaluate(() => __beetale.dialogue ? __beetale.dialogue.lines.join(' ') : '');
+check(cur.mode === 'overworld' && cur.route === 'genocide' && await pb.evaluate(() => __beetale.state.flags.route === 'genocide'), '튜토리얼에서 간고등어 FIGHT 처치 → 몰살모드 확정');
 check(cur.mode === 'overworld' && cur.route === 'genocide' && routeDlgB.includes('몰살모드'), '간고등어 격파 → 몰살모드 확정 안내');
 check(await pb.evaluate(() => __beetale.state.exp === 5 && __beetale.state.gold === 5), '간고등어 격파 보상 EXP 5 / G 5');
 await B.skipDialogue();

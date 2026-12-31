@@ -104,6 +104,19 @@ export const BEE_SPARE_TEXT = '인간 헉헉 역시 넌 강하구나 헉 헉 그
 export const USER_INTRO_LINES = ['…너구나. 간고등어와 대방어를 이긴 게.', '내가 키운 소중한 녀석들이었어. …각오해.'];
 export const USER_KILL_TEXT = '헉 이게 무슨 하… 그래 모두 미안해 내가 너무약해서 정말 미안해…';
 
+// 루트 확정 규칙 (순수 함수) — 지우 님 공식 규칙:
+// 첫 간고등어 튜토리얼 전투의 "실제 결과"로만 루트를 한 번 확정한다.
+//   · FIGHT 로 간고등어를 처치(kill) → 몰살모드('genocide')
+//   · MERCY(자비)로 살려 줌(spare) → 불살모드('pacifist')
+// 그리고 한 번 확정된 루트는 그 뒤 어떤 전투에서 FIGHT 를 누르거나 처치해도 절대 덮어쓰지 않는다.
+// (일반 몹1·대방어·최종 보스 Bee 등은 루트를 바꾸지 못한다)
+export function resolveRoute(current, tutorialResult) {
+  if (current === 'pacifist' || current === 'genocide') return current;
+  if (tutorialResult === 'spare') return 'pacifist';
+  if (tutorialResult === 'kill') return 'genocide';
+  return null;
+}
+
 // 루트 확정 후 안내 대사
 export const ROUTE_LOCKED = {
   pacifist: ['* 간고등어를 살려 주었어요!', '* 루트 확정: 💛 불살모드 — 마지막 복도에는 「Bee」가 기다리고 있어요.'],

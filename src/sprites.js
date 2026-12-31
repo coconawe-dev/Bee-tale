@@ -306,29 +306,96 @@ function drawBeeFinal(g, st) {
   }
 }
 
-// ── 몰살모드 최종 보스: 간고등어,대방어 사용자 ─────────────
+// ── 몰살모드 최종 보스: 간고등어,대방어 사용자 — 스틱맨 ─────────────────────
+// 지우 님 요청("간고등어 대방어사용자는 스틱맨으로 해주고"):
+// 흰 테두리 + 검은 몸통의 대비가 뚜렷한 날렵한 막대인간. 빛나는 눈 포인트, 넓게 벌린 런지 자세,
+// 한 손에 간고등어를 치켜들고, 옆에는 소환된 대방어 혼이 유영한다. 숨쉬기·시전(talk)·피격(hurt) 애니메이션.
 function drawUser(g, st) {
-  const { t, happy, hurt, talk, blink } = st;
-  px(g, 12, 43, 24, 2, 'rgba(0,0,0,0.35)');
-  ellipse(g, 24, 34, 11, 12, hurt ? '#ffffff' : '#2f3f5c');
+  const { t, hurt, talk, blink } = st;
+  const bob = Math.round(Math.sin(t * 2.4) * 0.9);
+  const sw = Math.round(Math.sin(t * 3.0) * 1.6);
+  const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+  const rim = hurt ? '#ffe14a' : '#ffffff';
+  const core = hurt ? '#ffffff' : '#121018';
+  ellipse(g, 24, 45, 13, 2.2, 'rgba(0,0,0,0.42)');
+
+  // ── 소환된 대방어 혼 (왼쪽 위를 유영) ──
   if (!hurt) {
-    px(g, 15, 38, 18, 2, '#243350');
-    // 머리 + 후드
-    ellipse(g, 24, 17, 7, 7, '#f0dcc4');
-    px(g, 16, 10, 16, 4, '#243350'); px(g, 16, 12, 3, 8, '#243350'); px(g, 29, 12, 3, 8, '#243350');
-    // 지친 눈
-    px(g, 18, 14, 4, 1, '#243350'); px(g, 26, 14, 4, 1, '#243350');
-    if (blink) { px(g, 19, 17, 3, 1, '#1a1a2a'); px(g, 26, 17, 3, 1, '#1a1a2a'); }
-    else { px(g, 19, 16, 3, 2, '#1a1a2a'); px(g, 26, 16, 3, 2, '#1a1a2a'); }
-    if (happy) { px(g, 18, 18, 3, 1, '#6a9ab0'); px(g, 27, 18, 3, 1, '#6a9ab0'); }
-    if (talk) px(g, 22, 21, 4, 2, '#6a3a3a'); else px(g, 22, 22, 4, 1, '#6a3a3a');
-    // 가슴 주머니의 대방어 지느러미
-    px(g, 17, 30, 4, 2, '#28487c'); px(g, 18, 28, 2, 3, '#28487c');
-    // 팔 + 손에 든 간고등어
-    px(g, 33, 29, 5, 2, '#2f3f5c');
-    ellipse(g, 39, 26, 6, 3.5, '#93aec0');
-    px(g, 44, 24, 3, 2, '#5f7d95'); px(g, 44, 27, 3, 2, '#5f7d95');
-    px(g, 35, 25, 2, 2, '#fff'); px(g, 35, 26, 1, 1, '#10202c');
+    const fx = 10, fy = 12 + sw;
+    ellipse(g, fx, fy, 8.6, 5.2, 'rgba(120,200,255,0.22)');
+    ellipse(g, fx, fy, 6.4, 3.8, '#2f5f9c');
+    px(g, fx - 4, fy - 2, 5, 1, '#1f3f6c');
+    px(g, fx - 9, fy - 3, 3, 3, '#ffffff'); px(g, fx - 9, fy + 1, 3, 3, '#ffffff');
+    px(g, fx - 8, fy - 2, 2, 2, '#2f5f9c'); px(g, fx - 8, fy + 1, 2, 2, '#2f5f9c');
+    px(g, fx - 1, fy - 5, 4, 2, '#ffd24a');
+    px(g, fx - 9, fy - 5, 2, 5, 'rgba(255,255,255,0.0)');
+    px(g, fx - 3, fy - 1, 1, 1, '#0e1a2c');
+    px(g, fx + 2, fy - 2, 1, 1, '#cfe0f0');
+  }
+
+  // ── 번쩍이는 기운(오라) — 시전 중에는 크게 ──
+  if (!hurt) {
+    const r = talk ? 20 + pulse * 2 : 15;
+    ellipse(g, 25, 28 + bob, r, r, `rgba(120,200,255,${talk ? 0.10 + pulse * 0.10 : 0.05})`);
+  }
+
+  // 흰 테두리 + 검은 심지의 막대(seg) 헬퍼
+  const seg = (x0, y0, x1, y1, th = 3) => {
+    tline(g, x0, y0, x1, y1, th + 2, rim);
+    tline(g, x0, y0, x1, y1, th, core);
+  };
+  const H = [24, 31 + bob];   // 골반
+  const S = [25, 19 + bob];   // 어깨(살짝 앞으로 숙인 자세)
+  // 다리 — 넓게 버틴 런지 스탠스
+  seg(H[0], H[1], 17, 35, 3); seg(17, 35, 12, 44, 3);
+  seg(H[0], H[1], 31, 35, 3); seg(31, 35, 37, 44, 3);
+  // 척추
+  seg(H[0], H[1], S[0], S[1], 3);
+  // 팔 — 대기: 간고등어를 높이 치켜들고 반대팔은 뒤로 / 시전(talk): 앞으로 내질러 휘두르고 반대팔은 하늘로
+  if (talk) {
+    seg(S[0], S[1], 36, 18 + bob, 3); seg(36, 18 + bob, 42, 21 + bob, 3);
+    seg(S[0], S[1], 17, 12 + bob, 3); seg(17, 12 + bob, 11, 5 + bob, 3);
+  } else {
+    seg(S[0], S[1], 35, 13 + bob, 3); seg(35, 13 + bob, 40, 8 + bob, 3);
+    seg(S[0], S[1], 16, 21 + bob, 3); seg(16, 21 + bob, 9, 26 + bob, 3);
+  }
+  // 머리 (흰 테두리 원 + 검은 원)
+  const hy = 12 + bob;
+  ellipse(g, 27, hy, 6.4, 6.4, rim);
+  ellipse(g, 27, hy, 5.4, 5.4, core);
+  if (!hurt) {
+    // 빛나는 눈 포인트 (청백색 발광) — 시전 중엔 커지고 반짝
+    px(g, 21, hy - 3, 6, 6, `rgba(120,220,255,${0.20 + pulse * 0.22})`);
+    px(g, 28, hy - 3, 6, 6, `rgba(120,220,255,${0.20 + pulse * 0.22})`);
+    if (blink && !talk) { px(g, 23, hy, 3, 1, '#9fe8ff'); px(g, 29, hy, 3, 1, '#9fe8ff'); }
+    else if (talk) { px(g, 22, hy - 2, 4, 4, '#ffffff'); px(g, 29, hy - 2, 4, 4, '#ffffff'); px(g, 23, hy - 1, 2, 2, '#5fd0ff'); px(g, 30, hy - 1, 2, 2, '#5fd0ff'); }
+    else { px(g, 23, hy - 1, 3, 2, '#ffffff'); px(g, 29, hy - 1, 3, 2, '#ffffff'); px(g, 24, hy - 1, 1, 1, '#5fd0ff'); px(g, 30, hy - 1, 1, 1, '#5fd0ff'); }
+  }
+  // 손에 든 간고등어 (은빛 몸 + 짙은 등 + 소금 결정)
+  const fishAt = (cx, cy) => {
+    ellipse(g, cx, cy, 6.6, 3.9, rim);
+    ellipse(g, cx, cy, 5.6, 2.9, '#9fb6c6');
+    px(g, cx - 3, cy - 2, 5, 1, '#3e5d74');
+    px(g, cx - 2, cy + 1, 4, 1, '#d7e6f0');
+    px(g, cx - 5, cy - 1, 1, 2, '#16222e');       // 눈
+    px(g, cx + 5, cy - 3, 2, 2, '#ffffff'); px(g, cx + 5, cy + 1, 2, 2, '#ffffff');
+    px(g, cx + 5, cy - 2, 1, 2, '#7d98aa'); px(g, cx + 5, cy + 1, 1, 2, '#7d98aa');
+    px(g, cx + 1, cy - 1, 1, 1, '#ffffff'); px(g, cx + 2, cy + 1, 1, 1, '#ffffff');   // 소금 알갱이
+    px(g, cx - 2, cy, 1, 1, '#ffffff');
+  };
+  if (talk) {
+    fishAt(41, 25 + bob);
+    // 휘두른 궤적 (흰 잔상)
+    px(g, 46, 17 + bob, 1, 4, 'rgba(255,255,255,0.85)');
+    px(g, 44, 13 + bob, 1, 3, 'rgba(255,255,255,0.55)');
+    px(g, 40, 11 + bob, 1, 2, 'rgba(255,255,255,0.35)');
+  } else {
+    fishAt(41, 5 + bob);
+  }
+  // 손 끝 마디 (흰 점)
+  if (!hurt) {
+    if (talk) { px(g, 42, 21 + bob, 2, 2, '#ffffff'); px(g, 11, 5 + bob, 2, 2, '#ffffff'); }
+    else { px(g, 40, 8 + bob, 2, 2, '#ffffff'); px(g, 9, 26 + bob, 2, 2, '#ffffff'); }
   }
 }
 
@@ -738,6 +805,302 @@ const CHARS = {
 
 export const NPC_SCALE = { kongi: 0.82, queen: 1.45, jangdol: 1.12 };
 
+// ── 오버월드 NPC 6종 — 사람 모양 대신 저마다 개성 있는 픽셀아트 몬스터 ──────
+// (지우 님 요청: "NPC들도 다 몬스터로 해줘") — 꽃 정령 · 뿔 달린 석조 거북 상인 · 물방울/구름 정령 ·
+// 외눈 도깨비 꼬마 · 깃털 부엉이 기록자 · 사슴벌레 길잡이. 이름·대사·상점·회복·충돌은 그대로.
+
+// 1) 꽃지기 아롬 — 꽃과 잎사귀 정령 (분홍 꽃잎 머리 + 노란 꽃술 얼굴 + 초록 잎 몸통)
+function drawNpcArom(g, px0, py0, dir, t) {
+  const OL = '#1d2a12';
+  const bob = Math.round(Math.sin(t * 2.2) * 0.6);
+  const sway = Math.round(Math.sin(t * 2.2) * 1.2);
+  ellipse(g, px0, py0, 8, 1.8, 'rgba(0,0,0,0.30)');
+  // 뿌리 발 2개
+  px(g, px0 - 5, py0 - 3, 4, 3, OL); px(g, px0 - 4, py0 - 2, 2, 2, '#7a5630');
+  px(g, px0 + 1, py0 - 3, 4, 3, OL); px(g, px0 + 2, py0 - 2, 2, 2, '#7a5630');
+  // 잎사귀 몸통 + 잎맥 무늬
+  ellipse(g, px0, py0 - 8 + bob, 6.6, 5.6, OL);
+  ellipse(g, px0, py0 - 8 + bob, 5.5, 4.5, '#54b944');
+  px(g, px0, py0 - 11 + bob, 1, 7, '#2f7a2a');
+  px(g, px0 - 4, py0 - 9 + bob, 2, 1, '#3d9a34'); px(g, px0 + 3, py0 - 9 + bob, 2, 1, '#3d9a34');
+  px(g, px0 - 4, py0 - 7 + bob, 2, 1, '#3d9a34'); px(g, px0 + 3, py0 - 7 + bob, 2, 1, '#3d9a34');
+  // 잎사귀 팔 2개 (살랑살랑)
+  ellipse(g, px0 - 9, py0 - 8 + bob + sway, 2.8, 2.0, OL); ellipse(g, px0 - 9, py0 - 8 + bob + sway, 1.9, 1.1, '#6fd65a');
+  ellipse(g, px0 + 9, py0 - 8 + bob - sway, 2.8, 2.0, OL); ellipse(g, px0 + 9, py0 - 8 + bob - sway, 1.9, 1.1, '#6fd65a');
+  // 꽃 머리: 분홍 꽃잎 7장
+  const hx = px0, hy = py0 - 16 + bob;
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + Math.PI / 7;
+    const fx = hx + Math.round(Math.cos(a) * 5.6), fy = hy + Math.round(Math.sin(a) * 5.0);
+    ellipse(g, fx, fy, 3.8, 3.8, OL);
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + Math.PI / 7;
+    const fx = hx + Math.round(Math.cos(a) * 5.6), fy = hy + Math.round(Math.sin(a) * 5.0);
+    ellipse(g, fx, fy, 2.9, 2.9, i % 2 ? '#ff86b4' : '#ffb0cf');
+  }
+  // 노란 꽃술 얼굴
+  ellipse(g, hx, hy, 5.4, 5.0, OL);
+  ellipse(g, hx, hy, 4.4, 4.0, '#ffe27a');
+  if (dir !== 'up') {
+    const ox = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    const ey = hy - 1;
+    if ((t % 3.4) < 0.12) { px(g, hx - 3 + ox, ey + 1, 2, 1, OL); px(g, hx + 2 + ox, ey + 1, 2, 1, OL); }
+    else {
+      px(g, hx - 3 + ox, ey, 2, 2, OL); px(g, hx + 2 + ox, ey, 2, 2, OL);
+      px(g, hx - 3 + ox, ey, 1, 1, '#fff'); px(g, hx + 2 + ox, ey, 1, 1, '#fff');
+    }
+    px(g, hx - 1 + ox, ey + 3, 3, 1, '#b2543a');
+    px(g, hx - 5 + ox, ey + 2, 2, 1, '#ff9fc0'); px(g, hx + 4 + ox, ey + 2, 2, 1, '#ff9fc0');
+  }
+  // 꼭대기 새싹 잎 2장
+  px(g, hx, hy - 9, 1, 3, '#2f7a2a');
+  ellipse(g, hx - 2, hy - 10, 2.4, 1.6, OL); ellipse(g, hx - 2, hy - 10, 1.6, 0.8, '#7ae06a');
+  ellipse(g, hx + 2, hy - 10, 2.4, 1.6, OL); ellipse(g, hx + 2, hy - 10, 1.6, 0.8, '#7ae06a');
+}
+
+// 2) 잡화상 장돌 — 뿔 달린 석조 거북 상인 (단단한 돔 껍데기 + 금화 문양 + 크림색 뿔)
+function drawNpcJangdol(g, px0, py0, dir, t) {
+  const OL = '#1a1108';
+  const bob = Math.round(Math.sin(t * 1.8) * 0.6);
+  const side = dir === 'left' || dir === 'right';
+  const sx = dir === 'right' ? 1 : -1;
+  ellipse(g, px0, py0, 10, 2, 'rgba(0,0,0,0.30)');
+  // 네 다리 (측면은 앞뒤 2개)
+  const lxs = side ? [-sx * 5, sx * 5] : [-6, 6];
+  for (const lx of lxs) {
+    px(g, px0 + lx - 2, py0 - 4, 4, 4, OL);
+    px(g, px0 + lx - 1, py0 - 3, 2, 2, '#8a5a2b');
+  }
+  if (side) { const tx = sx > 0 ? px0 - 10 : px0 + 8; px(g, tx, py0 - 4, 3, 2, OL); px(g, tx, py0 - 4, 2, 1, '#8a5a2b'); }
+  if (dir === 'up') { px(g, px0 - 1, py0 - 3, 3, 3, OL); px(g, px0, py0 - 2, 1, 1, '#8a5a2b'); }
+  // 단단한 돔 껍데기
+  ellipse(g, px0, py0 - 9 + bob, 10.4, 8.6, OL);
+  ellipse(g, px0, py0 - 9 + bob, 9.2, 7.4, '#8f5f2e');
+  ellipse(g, px0 - 2, py0 - 12 + bob, 5.2, 2.8, '#ad753c');
+  // 껍데기 판 무늬 (석조 거북)
+  px(g, px0 - 1, py0 - 15 + bob, 2, 11, '#5f3c1a');
+  px(g, px0 - 7, py0 - 10 + bob, 14, 1, '#5f3c1a');
+  px(g, px0 - 6, py0 - 14 + bob, 1, 3, '#5f3c1a'); px(g, px0 + 5, py0 - 14 + bob, 1, 3, '#5f3c1a');
+  px(g, px0 - 6, py0 - 8 + bob, 1, 2, '#5f3c1a'); px(g, px0 + 5, py0 - 8 + bob, 1, 2, '#5f3c1a');
+  // 배 갑 띠
+  px(g, px0 - 8, py0 - 4 + bob, 16, 3, OL); px(g, px0 - 7, py0 - 3 + bob, 14, 1, '#d9b078');
+  // 상인 표식 — 껍데기 가운데 금화(동전) 문양
+  ellipse(g, px0, py0 - 8 + bob, 3.2, 3.0, OL);
+  ellipse(g, px0, py0 - 8 + bob, 2.2, 2.0, '#ffd24a');
+  px(g, px0 - 1, py0 - 9 + bob, 2, 2, '#fff7c0');
+  px(g, px0, py0 - 7 + bob, 1, 1, '#b5821a');
+  // 머리 (앞쪽으로 쭉 내민 거북 머리)
+  const hx = side ? px0 + sx * 6 : px0;
+  const hy = py0 - 15 + bob;
+  // 뿔 2개 (크림색, 머리 위)
+  px(g, hx - 4, hy - 5, 2, 4, OL); px(g, hx - 4, hy - 4, 1, 2, '#ffe9c0');
+  px(g, hx + 3, hy - 5, 2, 4, OL); px(g, hx + 3, hy - 4, 1, 2, '#ffe9c0');
+  ellipse(g, hx, hy, 5.6, 5.0, OL);
+  ellipse(g, hx, hy, 4.6, 4.0, '#c98f4a');
+  px(g, hx - 2, hy - 2, 3, 2, '#e0b070'); // 이마 돌기
+  if (dir !== 'up') {
+    const ox = dir === 'left' ? -2 : dir === 'right' ? 2 : 0;
+    if ((t % 3.6) < 0.12) { px(g, hx - 3 + ox, hy, 2, 1, OL); px(g, hx + 2 + ox, hy, 2, 1, OL); }
+    else { px(g, hx - 3 + ox, hy - 1, 2, 2, OL); px(g, hx + 2 + ox, hy - 1, 2, 2, OL); px(g, hx - 2 + ox, hy - 1, 1, 1, '#fff'); px(g, hx + 2 + ox, hy - 1, 1, 1, '#fff'); }
+    px(g, hx - 1 + ox, hy + 2, 3, 1, OL);
+  }
+}
+
+// 3) 샘터지기 몽글 — 물방울·구름 정령 (뾰족한 물방울 몸 + 머리 위 구름 뭉게 + 동글 눈)
+function drawNpcMonggeul(g, px0, py0, dir, t) {
+  const OL = '#0f3a55';
+  const BODY = '#63cdf2';
+  const bob = Math.round(Math.sin(t * 2.6) * 1.0);
+  const sid = Math.round(Math.sin(t * 2.6 + 1) * 1.2);
+  ellipse(g, px0, py0, 9, 2, 'rgba(40,120,170,0.28)');
+  // 발밑 잔물결
+  ellipse(g, px0, py0 - 1, 6.5, 1.4, 'rgba(150,225,250,0.6)');
+  const cy = py0 - 9 + bob;
+  // 꼭대기 뾰족한 물방울 끝 (위로 갈수록 좁아지는 삼각형)
+  for (let i = 0; i < 8; i++) {
+    const yy = cy - 15 + i;
+    const hw = Math.max(1, Math.round(0.5 + i * 0.95));
+    px(g, px0 - hw, yy, hw * 2 + 1, 1, OL);
+  }
+  for (let i = 1; i < 8; i++) {
+    const yy = cy - 15 + i;
+    const hw = Math.max(0, Math.round(0.5 + i * 0.95) - 1);
+    px(g, px0 - hw, yy, hw * 2 + 1, 1, BODY);
+  }
+  // 둥근 물방울 몸통
+  ellipse(g, px0, cy, 8.4, 7.6, OL);
+  ellipse(g, px0, cy, 7.4, 6.6, BODY);
+  // 물빛 하이라이트 (왼쪽 위 반짝)
+  px(g, px0 - 5, cy - 3, 2, 3, 'rgba(255,255,255,0.8)');
+  px(g, px0 - 4, cy - 5, 1, 1, 'rgba(255,255,255,0.85)');
+  px(g, px0 - 1, cy - 11, 1, 2, 'rgba(255,255,255,0.6)');
+  // 옆구리 물방울 팔 2개
+  ellipse(g, px0 - 9, cy + 2 + sid, 2.4, 2.8, OL); ellipse(g, px0 - 9, cy + 2 + sid, 1.6, 2.0, BODY);
+  ellipse(g, px0 + 9, cy + 2 - sid, 2.4, 2.8, OL); ellipse(g, px0 + 9, cy + 2 - sid, 1.6, 2.0, BODY);
+  // 얼굴
+  if (dir !== 'up') {
+    const ox = dir === 'left' ? -2 : dir === 'right' ? 2 : 0;
+    for (const ex of [-3, 3]) {
+      ellipse(g, px0 + ex + ox, cy - 1, 2.1, 2.6, OL);
+      ellipse(g, px0 + ex + ox, cy - 1, 1.5, 2.0, '#ffffff');
+      px(g, px0 + ex + ox - 1, cy - 1, 2, 2, '#12324a');
+      px(g, px0 + ex + ox - 1, cy - 2, 1, 1, '#ffffff');
+    }
+    px(g, px0 - 1 + ox, cy + 2, 3, 1, '#1f5b7a');
+    px(g, px0 - 2 + ox, cy + 1, 1, 1, '#1f5b7a'); px(g, px0 + 2 + ox, cy + 1, 1, 1, '#1f5b7a');
+    px(g, px0 - 6 + ox, cy + 1, 2, 1, 'rgba(255,140,170,0.85)'); px(g, px0 + 5 + ox, cy + 1, 2, 1, 'rgba(255,140,170,0.85)');
+  }
+  // 머리 위 동동 떠 있는 구름 뭉게
+  const ky = cy - 19;
+  ellipse(g, px0 - 3 + sid, ky, 2.8, 2.4, 'rgba(230,248,255,0.9)');
+  ellipse(g, px0 + sid, ky - 1, 3.4, 2.9, 'rgba(255,255,255,0.95)');
+  ellipse(g, px0 + 4 + sid, ky, 2.6, 2.2, 'rgba(230,248,255,0.9)');
+}
+
+// 4) 꼬마 주민 콩이 — 외눈 도깨비 꼬마 (동그란 주황 몸 + 큰 외눈 하나 + 작은 뿔 + 파란 두건 띠)
+function drawNpcKongi(g, px0, py0, dir, t) {
+  const OL = '#2a1408';
+  const hop = (Math.sin(t * 3.4) > 0.55) ? -1 : 0;
+  ellipse(g, px0, py0, 8.5, 2, 'rgba(0,0,0,0.30)');
+  const cy = py0 - 9 + hop;
+  // 발 2개
+  px(g, px0 - 5, py0 - 3, 4, 3, OL); px(g, px0 - 4, py0 - 2, 2, 2, '#d97a22');
+  px(g, px0 + 1, py0 - 3, 4, 3, OL); px(g, px0 + 2, py0 - 2, 2, 2, '#d97a22');
+  // 작은 뿔 2개 (크림색)
+  px(g, px0 - 6, cy - 8, 2, 4, OL); px(g, px0 - 5, cy - 9, 2, 5, OL); px(g, px0 - 5, cy - 8, 1, 3, '#ffe9c0');
+  px(g, px0 + 4, cy - 8, 2, 4, OL); px(g, px0 + 3, cy - 9, 2, 5, OL); px(g, px0 + 4, cy - 8, 1, 3, '#ffe9c0');
+  // 동그란 도깨비 몸통
+  ellipse(g, px0, cy, 8.4, 8.4, OL);
+  ellipse(g, px0, cy, 7.4, 7.4, '#f2903a');
+  ellipse(g, px0, cy + 3, 4.8, 3.0, '#ffc070');
+  // 파란 두건 띠 + 매듭 꼬리
+  px(g, px0 - 7, cy + 4, 14, 2, OL); px(g, px0 - 6, cy + 4, 12, 1, '#4d9be6');
+  px(g, px0 + 6, cy + 4, 3, 4, OL); px(g, px0 + 6, cy + 5, 2, 2, '#4d9be6');
+  // 옆구리 짧은 팔 2개
+  const aw = Math.round(Math.sin(t * 6) * 1);
+  ellipse(g, px0 - 9, cy + 1 + aw, 2.5, 2.0, OL); ellipse(g, px0 - 9, cy + 1 + aw, 1.7, 1.2, '#f2903a');
+  ellipse(g, px0 + 9, cy + 1 - aw, 2.5, 2.0, OL); ellipse(g, px0 + 9, cy + 1 - aw, 1.7, 1.2, '#f2903a');
+  // 얼굴
+  if (dir === 'up') {
+    // 뒷모습: 등에 돈다발 무늬
+    px(g, px0 - 2, cy - 3, 4, 4, '#d97a22'); px(g, px0 - 1, cy - 2, 2, 2, '#ffc070');
+  } else {
+    const ox = dir === 'left' ? -2 : dir === 'right' ? 2 : 0;
+    // 큰 외눈 하나
+    ellipse(g, px0 + ox, cy - 3, 3.7, 3.7, OL);
+    ellipse(g, px0 + ox, cy - 3, 2.9, 2.9, '#ffffff');
+    const look = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    px(g, px0 + ox - 1 + look, cy - 4, 2, 3, '#1a1008');
+    px(g, px0 + ox - 1 + look, cy - 4, 1, 1, '#ffffff');
+    // 장난기 가득한 입 + 뾰족 이
+    px(g, px0 + ox - 2, cy + 1, 5, 1, OL);
+    px(g, px0 + ox - 1, cy + 2, 3, 1, '#7a2a1a');
+    px(g, px0 + ox + 1, cy + 2, 1, 1, '#ffffff');
+  }
+}
+
+// 5) 기록지기 나래 — 깃털 부엉이 기록자 (보랏빛 부엉이 + 금테 안경 + 깃털 귀뿔 + 두루마리)
+function drawNpcWing(g, px0, py0, dir, t) {
+  const OL = '#1b1238';
+  const bob = Math.round(Math.sin(t * 2.4) * 0.6);
+  const flap = Math.round(Math.sin(t * 2.4) * 1.2);
+  ellipse(g, px0, py0, 9, 2, 'rgba(0,0,0,0.30)');
+  // 발톱 2개
+  px(g, px0 - 5, py0 - 3, 3, 3, OL); px(g, px0 - 4, py0 - 2, 1, 2, '#ffa63a');
+  px(g, px0 + 2, py0 - 3, 3, 3, OL); px(g, px0 + 3, py0 - 2, 1, 2, '#ffa63a');
+  // 꼬리 깃 (아래 뒤)
+  px(g, px0 - 2, py0 - 5, 5, 4, OL); px(g, px0 - 1, py0 - 4, 3, 2, '#6f52c8');
+  // 둥근 부엉이 몸통
+  ellipse(g, px0, py0 - 10 + bob, 8.6, 9.2, OL);
+  ellipse(g, px0, py0 - 10 + bob, 7.5, 8.1, '#8a6ad8');
+  // 배 깃 (밝은 배 + 깃 무늬)
+  ellipse(g, px0, py0 - 6 + bob, 4.8, 4.4, '#c9b6f5');
+  px(g, px0 - 3, py0 - 7 + bob, 2, 1, '#8a6ad8'); px(g, px0 + 1, py0 - 7 + bob, 2, 1, '#8a6ad8');
+  px(g, px0 - 2, py0 - 4 + bob, 4, 1, '#8a6ad8');
+  // 날개 2개 (퍼덕)
+  ellipse(g, px0 - 9, py0 - 9 + bob - flap, 2.8, 4.4, OL); ellipse(g, px0 - 9, py0 - 9 + bob - flap, 1.9, 3.4, '#6f52c8');
+  ellipse(g, px0 + 9, py0 - 9 + bob + flap, 2.8, 4.4, OL); ellipse(g, px0 + 9, py0 - 9 + bob + flap, 1.9, 3.4, '#6f52c8');
+  // 날개에 낀 깃펜 두루마리 (기록자 표식 — 오른쪽 날개 옆에 쥐고 있음)
+  px(g, px0 + 10, py0 - 13 + bob, 4, 7, OL); px(g, px0 + 11, py0 - 12 + bob, 2, 5, '#fff2c8');
+  px(g, px0 + 11, py0 - 13 + bob, 2, 1, '#e8d49a'); px(g, px0 + 11, py0 - 9 + bob, 2, 1, '#d9b98a');
+  px(g, px0 + 12, py0 - 18 + bob, 2, 6, OL); px(g, px0 + 12, py0 - 17 + bob, 1, 4, '#ffffff');
+  // 머리 깃털 귀뿔 2개 (짧은 삼각 깃)
+  px(g, px0 - 7, py0 - 20 + bob, 3, 3, OL); px(g, px0 - 6, py0 - 19 + bob, 1, 2, '#8a6ad8');
+  px(g, px0 + 4, py0 - 20 + bob, 3, 3, OL); px(g, px0 + 5, py0 - 19 + bob, 1, 2, '#8a6ad8');
+  // 얼굴 (둥근 눈 + 금테 안경 + 부리)
+  if (dir !== 'up') {
+    const ox = dir === 'left' ? -2 : dir === 'right' ? 2 : 0;
+    for (const ex of [-3, 3]) {
+      ellipse(g, px0 + ex + ox, py0 - 13 + bob, 3.0, 3.0, '#ffe14a');   // 금테 안경
+      ellipse(g, px0 + ex + ox, py0 - 13 + bob, 2.3, 2.3, OL);
+      ellipse(g, px0 + ex + ox, py0 - 13 + bob, 1.8, 1.8, '#ffffff');
+      if ((t % 3.4) < 0.12) px(g, px0 + ex + ox - 1, py0 - 13 + bob, 2, 1, OL);
+      else { px(g, px0 + ex + ox - 1, py0 - 14 + bob, 2, 2, '#1a1030'); px(g, px0 + ex + ox - 1, py0 - 14 + bob, 1, 1, '#ffffff'); }
+    }
+    px(g, px0 - 1 + ox, py0 - 15 + bob, 2, 1, '#ffe14a');  // 안경 다리
+    // 부리
+    px(g, px0 - 1 + ox, py0 - 11 + bob, 3, 2, '#ffa63a');
+    px(g, px0 + ox, py0 - 9 + bob, 1, 1, '#c9741e');
+  } else {
+    // 뒷모습: 머리 깃 + 어깨 깃 무늬
+    ellipse(g, px0, py0 - 14 + bob, 5.0, 3.2, '#6f52c8');
+  }
+}
+
+// 6) 길잡이 딱순 — 사슴벌레 길잡이 (파란 딱정벌레 껍데기 + 은빛 집게뿔 + 손전등 같은 등불 안테나)
+function drawNpcGuard(g, px0, py0, dir, t) {
+  const OL = '#0d1024';
+  const bob = Math.round(Math.sin(t * 3.0) * 0.6);
+  const side = dir === 'left' || dir === 'right';
+  const sx = dir === 'right' ? 1 : -1;
+  ellipse(g, px0, py0, 10, 2, 'rgba(0,0,0,0.30)');
+  // 다리 6개 (양옆 3쌍)
+  for (let i = 0; i < 3; i++) {
+    const ly = py0 - 9 + i * 3;
+    px(g, px0 - 11, ly, 4, 2, OL); px(g, px0 - 10, ly, 2, 1, '#3d5fd8');
+    px(g, px0 + 7, ly, 4, 2, OL); px(g, px0 + 8, ly, 2, 1, '#3d5fd8');
+  }
+  // 파란 딱정벌레 껍데기 (돔 + 가운데 날개선 + 밝은 무늬)
+  ellipse(g, px0, py0 - 8 + bob, 9.6, 8.8, OL);
+  ellipse(g, px0, py0 - 8 + bob, 8.4, 7.6, '#3d5fd8');
+  ellipse(g, px0 - 2, py0 - 11 + bob, 4.4, 2.8, '#6b8cf0');
+  px(g, px0 - 1, py0 - 15 + bob, 2, 13, OL);
+  px(g, px0 - 5, py0 - 9 + bob, 3, 1, OL); px(g, px0 + 3, py0 - 9 + bob, 3, 1, OL);
+  px(g, px0 - 5, py0 - 6 + bob, 3, 1, OL); px(g, px0 + 3, py0 - 6 + bob, 3, 1, OL);
+  // 머리
+  const hx = side ? px0 + sx * 4 : px0;
+  const hy = py0 - 15 + bob;
+  ellipse(g, hx, hy, 5.6, 4.8, OL);
+  ellipse(g, hx, hy, 4.6, 3.8, '#262850');
+  // 은빛 집게뿔 2개
+  tline(g, hx - 3, hy - 4, hx - 6, hy - 9, 3, OL); tline(g, hx - 3, hy - 4, hx - 6, hy - 9, 1, '#c6cedb');
+  tline(g, hx + 3, hy - 4, hx + 6, hy - 9, 3, OL); tline(g, hx + 3, hy - 4, hx + 6, hy - 9, 1, '#c6cedb');
+  // 눈
+  if (dir !== 'up') {
+    const ox = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    if ((t % 3.2) < 0.12) { px(g, hx - 3 + ox, hy, 2, 1, '#ffe14a'); px(g, hx + 2 + ox, hy, 2, 1, '#ffe14a'); }
+    else {
+      px(g, hx - 3 + ox, hy - 1, 2, 2, '#ffe14a'); px(g, hx + 2 + ox, hy - 1, 2, 2, '#ffe14a');
+      px(g, hx - 3 + ox, hy - 1, 1, 1, '#ffffff'); px(g, hx + 2 + ox, hy - 1, 1, 1, '#ffffff');
+    }
+    px(g, hx - 1 + ox, hy + 2, 3, 1, OL);
+  }
+  // 길잡이 등불 안테나 (초록빛 나뭇가지 + 노란 등불)
+  const ax = hx + (side ? sx * 2 : 5), ay = hy - 3;
+  tline(g, ax, ay, ax + 4, ay - 4, 1, OL);
+  const lx = ax + 4, ly = ay - 5;
+  ellipse(g, lx, ly, 4.6, 4.6, 'rgba(255,220,110,0.22)');
+  ellipse(g, lx, ly, 2.4, 2.4, OL);
+  ellipse(g, lx, ly, 1.5, 1.5, '#ffd24a');
+  px(g, lx - 1, ly - 1, 1, 1, '#fff7c0');
+}
+
+const NPC_MONSTER = {
+  arom: drawNpcArom, jangdol: drawNpcJangdol, monggeul: drawNpcMonggeul,
+  kongi: drawNpcKongi, wing: drawNpcWing, guard: drawNpcGuard,
+};
+
 function chibi(ctx, x, y, dir, frame, pal, t) {
   const bob = (frame === 1 || frame === 3) ? -1 : 0;
   const px0 = Math.round(x), py0 = Math.round(y);
@@ -930,35 +1293,43 @@ function heroChibi(ctx, x, y, dir, frame, pal, t) {
     ctx.fillStyle = ol; ctx.fillRect(px0 + rx, py0 + ry, w, h);
     if (w > 2 && h > 2) { ctx.fillStyle = fill; ctx.fillRect(px0 + rx + 1, py0 + ry + 1, w - 2, h - 2); }
   };
+  // 옆모습 좌우 반전(거울) 헬퍼 — sx=1 이면 그대로, sx=-1 이면 x 를 뒤집는다
+  const MR = (rx, ry, w, h, fill, ol = OL) => R(sx > 0 ? rx : -(rx + w - 1), ry, w, h, fill, ol);
+  const mx = (v) => (sx > 0 ? v : -v);
+  // 도톰한 네모 팔·다리 — 5px 두께 외곽선 + 3px 두께 색 채움 (지우 님 손그림의 반듯한 네모 팔다리)
   const limb = (x1, y1, x2, y2, fill) => {
-    tline(ctx, px0 + Math.round(x1), py0 + Math.round(y1), px0 + Math.round(x2), py0 + Math.round(y2), 3, OL);
-    tline(ctx, px0 + Math.round(x1), py0 + Math.round(y1), px0 + Math.round(x2), py0 + Math.round(y2), 1, fill);
+    tline(ctx, px0 + Math.round(x1), py0 + Math.round(y1), px0 + Math.round(x2), py0 + Math.round(y2), 5, OL);
+    tline(ctx, px0 + Math.round(x1), py0 + Math.round(y1), px0 + Math.round(x2), py0 + Math.round(y2), 3, fill);
   };
   const bodyC = pal.body, legC = pal.legs, armC = pal.sleeve || pal.body, hairC = pal.hair;
 
-  // 그림자
+  // 그림자 (넓어진 팔다리·자세에 맞춰 18px)
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
-  ctx.fillRect(px0 - 7, py0 - 1, 14, 2);
+  ctx.fillRect(px0 - 9, py0 - 1, 18, 2);
+
+  // 몸통 공통 치수: x -5..5 (11px) · y -17..-8 (10px)
+  // 팔 공통 치수: 폭 5px · 길이 12px (y -16..-5) — 몸통 안쪽에 1px 겹쳐 그린 뒤 몸통이 덮어 틈 없이 딱 붙는다
+  // 다리 공통 치수: 폭 5px · 길이 9px (y -8..0) — 몸통 아래에 겹쳐 그려 허리에서 이어진다
 
   if (side) {
     // ── 옆모습 (오른쪽: sx=1 / 왼쪽: sx=-1) ──
+    if (pal.cape) MR(-9, -16, 4, 13, pal.cape);
     if (walking) {
-      // 3) 움직일 때 1: 양팔 앞뒤 사선으로 쫙, 두 다리 V자로 크게 벌려 힘차게 걷기
-      limb(-1, -13, -8, alt ? -10 : -8, armC);
-      limb(1, -13, 9, alt ? -10 : -8, armC);
-      limb(-1, -6, -7, alt ? 0 : 1, legC);
-      limb(1, -6, 8, alt ? 0 : 1, legC);
+      // 3) 움직일 때 1(옆모습): 두 다리 V자로 크게 벌리고, 두 팔 앞뒤로 사선 스윙
+      limb(mx(-2), -10, mx(alt ? -4 : -7), -2, legC);
+      limb(mx(2), -10, mx(alt ? 4 : 7), -2, legC);
+      limb(mx(-2), -15, mx(-7), alt ? -9 : -11, armC);
+      limb(mx(2), -15, mx(7), alt ? -11 : -9, armC);
     } else {
       // 1) 대기(옆모습): 다리 2개 나란히
-      R(-4, -7, 3, 8, legC); R(1, -7, 3, 8, legC);
+      MR(-5, -8, 5, 9, legC); MR(1, -8, 5, 9, legC);
     }
     // 반듯한 직사각형 몸통
-    R(-4, -15, 9, 8, bodyC);
-    if (pal.knitRib) { ctx.fillStyle = '#d99a1c'; ctx.fillRect(px0 - 3, py0 - 12, 7, 1); ctx.fillRect(px0 - 3, py0 - 9, 7, 1); }
-    if (pal.armor) { R(-1, -14, 3, 5, '#e8503a'); ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 3, py0 - 9, 7, 1); }
-    if (pal.vest) { ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 3, py0 - 12, 7, 2); }
-    if (pal.cape) { R(-6, -14, 3, 12, pal.cape); }
-    if (!walking) R(-1 + sx, -14, 4, 8, armC);  // 대기: 팔 하나를 옆으로 내림
+    R(-5, -17, 11, 10, bodyC);
+    if (pal.knitRib) { ctx.fillStyle = '#d99a1c'; ctx.fillRect(px0 - 4, py0 - 13, 9, 1); ctx.fillRect(px0 - 4, py0 - 10, 9, 1); }
+    if (pal.armor) { R(-1, -15, 3, 5, '#e8503a'); ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 4, py0 - 10, 9, 1); }
+    if (pal.vest) { ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 4, py0 - 14, 9, 2); ctx.fillStyle = '#fff7c0'; ctx.fillRect(px0 - 2, py0 - 13, 1, 1); }
+    if (!walking) MR(3, -16, 5, 12, armC);  // 대기: 도톰한 팔 하나를 몸통 앞쪽에 붙여 내림
     // 머리 (둥근 타원)
     ellipse(ctx, px0 + sx, py0 - 22, 6.2, 6.2, OL);
     ellipse(ctx, px0 + sx, py0 - 22, 5.2, 5.2, pal.skin);
@@ -973,28 +1344,29 @@ function heroChibi(ctx, x, y, dir, frame, pal, t) {
   }
 
   // ── 앞/뒷모습 ──
-  if (pal.cape) R(-6, -14, 13, 12, pal.cape);
-  if (pal.quiver) { R(4, -19, 3, 9, '#8a5a2b'); ctx.fillStyle = '#efe6c8'; ctx.fillRect(px0 + 4, py0 - 22, 1, 3); ctx.fillRect(px0 + 6, py0 - 22, 1, 3); }
+  if (pal.cape) R(-7, -16, 15, 14, pal.cape);
+  if (pal.quiver) { R(5, -20, 4, 10, '#8a5a2b'); ctx.fillStyle = '#efe6c8'; ctx.fillRect(px0 + 6, py0 - 23, 1, 3); ctx.fillRect(px0 + 8, py0 - 23, 1, 3); }
   if (walking) {
-    // 4) 움직일 때 2: 한쪽 팔 올리고 반대쪽 팔 내리고, 다리 교차 오르내림
+    // 4) 움직일 때 2: 한쪽 팔 위로 치켜들고 반대쪽 팔 아래로, 한쪽 다리 들고 반대쪽 다리로 디디기
     if (!alt) {
-      R(-8, -18, 3, 6, armC); R(4, -14, 3, 8, armC);
-      R(-4, -8, 3, 6, legC); R(1, -7, 3, 8, legC);
+      limb(-2, -10, -5, -5, legC); limb(2, -10, 3, -2, legC);
+      limb(-3, -15, -7, -6, armC); limb(3, -15, 8, -21, armC);
     } else {
-      R(-8, -14, 3, 8, armC); R(4, -18, 3, 6, armC);
-      R(-4, -7, 3, 8, legC); R(1, -8, 3, 6, legC);
+      limb(-2, -10, -3, -2, legC); limb(2, -10, 5, -5, legC);
+      limb(-3, -15, -8, -21, armC); limb(3, -15, 7, -6, armC);
     }
   } else {
-    // 2) 앞 대기: 양팔 가지런히 옆으로, 다리 나란히
-    R(-8, -14, 3, 8, armC); R(4, -14, 3, 8, armC);
-    R(-4, -7, 3, 8, legC); R(1, -7, 3, 8, legC);
+    // 2) 앞 대기: 도톰한 양팔 가지런히 옆으로(몸통에 1px 겹쳐 틈 없음), 다리 나란히
+    R(-9, -16, 5, 12, armC); R(5, -16, 5, 12, armC);
+    R(-5, -8, 5, 9, legC); R(1, -8, 5, 9, legC);
   }
   // 반듯한 직사각형 몸통
-  R(-4, -15, 9, 8, bodyC);
-  if (pal.knitRib) { ctx.fillStyle = '#d99a1c'; ctx.fillRect(px0 - 3, py0 - 12, 7, 1); ctx.fillRect(px0 - 3, py0 - 9, 7, 1); }
-  if (pal.armor) { R(-1, -14, 3, 5, '#e8503a'); ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 3, py0 - 9, 7, 1); }
-  if (pal.vest) { ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 3, py0 - 12, 7, 2); ctx.fillStyle = '#fff7c0'; ctx.fillRect(px0 - 1, py0 - 11, 1, 1); ctx.fillRect(px0 + 2, py0 - 11, 1, 1); }
-  if (pal.scarf) { R(-5, -17, 11, 3, pal.scarf); R(3, -15, 3, 5, pal.scarf); }
+  R(-5, -17, 11, 10, bodyC);
+  if (pal.knitRib) { ctx.fillStyle = '#d99a1c'; ctx.fillRect(px0 - 4, py0 - 13, 9, 1); ctx.fillRect(px0 - 4, py0 - 10, 9, 1); }
+  if (pal.armor) { R(-1, -15, 3, 5, '#e8503a'); ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 4, py0 - 10, 9, 1); }
+  if (pal.vest) { ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 4, py0 - 14, 9, 2); ctx.fillStyle = '#fff7c0'; ctx.fillRect(px0 - 2, py0 - 13, 1, 1); ctx.fillRect(px0 + 2, py0 - 13, 1, 1); ctx.fillStyle = '#ffd24a'; ctx.fillRect(px0 - 1, py0 - 11, 2, 2); }
+  if (pal.scarf) { R(-6, -18, 13, 3, pal.scarf); R(4, -16, 3, 6, pal.scarf); }
+  if (pal.cape && dir === 'up') R(-6, -16, 13, 12, pal.cape);  // 뒷모습: 망토가 등을 덮는다
   // 머리 (둥근 타원)
   ellipse(ctx, px0, py0 - 22, 6.2, 6.2, OL);
   if (dir === 'up') {
@@ -1024,8 +1396,16 @@ export function drawHeroSprite(ctx, kind, x, y, dir, frame, t, scale = 1) {
 export const HERO_IDS = ['knit', 'knight', 'mage', 'archer', 'star'];
 
 export function drawOverworldChar(ctx, kind, x, y, dir, frame, t) {
-  const pal = CHARS[kind] || CHARS.player;
   const sc = NPC_SCALE[kind] || 1;
+  const monster = NPC_MONSTER[kind];
+  if (monster) {
+    if (sc !== 1) {
+      ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(sc, sc);
+      monster(ctx, 0, 0, dir, t); ctx.restore();
+    } else monster(ctx, Math.round(x), Math.round(y), dir, t);
+    return;
+  }
+  const pal = CHARS[kind] || CHARS.player;
   const fn = pal.hero ? heroChibi : chibi;
   if (sc !== 1) {
     ctx.save();

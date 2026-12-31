@@ -10,7 +10,7 @@ import { ZONES, ZONE_IDS, validateMaps, tileAt, isSolidTile, mapWidth, mapHeight
 import {
   NPCS, OPENING_TEXT, OPENING_LINES, INTRO_LINES, ENDINGS, CREDITS, DEFENDER_INTRO_LINES,
   BEE_INTRO_LINES, BEE_SPARE_TEXT, USER_INTRO_LINES, USER_KILL_TEXT, ROUTE_LOCKED, DEFENDER_AFTER,
-  CHAMPION_ENDING, EXTRA_CLEAR_LINES, EXTRA_UNLOCK_NOTICE,
+  CHAMPION_ENDING, EXTRA_CLEAR_LINES, EXTRA_UNLOCK_NOTICE, resolveRoute,
 } from '../src/story.js';
 import { stripRich, parseRich, hasRed, redSegments } from '../src/text.js';
 import {
@@ -310,6 +310,78 @@ for (const id of MOB1_IDS) {
   check(ROUTE_LOCKED.pacifist.join(' ').includes('불살모드') && ROUTE_LOCKED.genocide.join(' ').includes('몰살모드'), '루트 확정 안내 대사');
   check(ROUTE_LABEL.pacifist.name === '불살모드' && ROUTE_LABEL.genocide.name === '몰살모드', '루트 라벨(불살모드/몰살모드)');
   check(ROUTE_LABEL.pacifist.en === 'PACIFIST' && ROUTE_LABEL.genocide.en === 'GENOCIDE', '루트 영문 표기(pacifist/genocide)');
+}
+// 루트 확정·고정 규칙 (지우 님 제보: "갑자기 불살에서 몰살이 될 때가 있어")
+{
+  check(resolveRoute(null, 'spare') === 'pacifist' && resolveRoute(null, 'kill') === 'genocide' && resolveRoute(null, 'flee') === null && resolveRoute(null, null) === null,
+    'resolveRoute: 튜토리얼 "실제 결과"로만 루트 확정 (자비=불살 · 처치=몰살)');
+  check(resolveRoute('pacifist', 'kill') === 'pacifist' && resolveRoute('pacifist', 'spare') === 'pacifist' && resolveRoute('pacifist', 'flee') === 'pacifist',
+    'resolveRoute: 불살 확정 후에는 어떤 결과가 와도 불살 유지');
+  check(resolveRoute('genocide', 'spare') === 'genocide' && resolveRoute('genocide', 'kill') === 'genocide',
+    'resolveRoute: 몰살 확정 후에는 자비를 베풀어도 몰살 유지');
+
+  // 튜토리얼 간고등어: 약한 FIGHT(생존) 뒤 MERCY → spare → 불살 / FIGHT 처치 → kill → 몰살
+  {
+    const bTut = createBattle(basePlayer(), 'tutorial_fish', { seed: 1301 });
+    drainMsgs(bTut);
+    bTut.aim = { pos: 0.97, dir: 1, speed: 0.9, t: 0 };
+    bTut.phase = 'aim';
+    battleAimConfirm(bTut);
+    battleAfterFight(bTut);
+    drainMsgs(bTut);
+    check(bTut.hp > 0 && bTut.result !== 'kill' && !bTut.fx.blocked, '간고등어 약한 FIGHT: 생존 (처치 아님)');
+    check(resolveRoute(null, bTut.result) === null || bTut.result === null, '간고등어 생존 중에는 루트 미확정');
+    runDodgeKeepAlive(bTut);
+    doSpare(bTut); drainMsgs(bTut); drainMsgs(bTut);
+    check(bTut.result === 'spare' && resolveRoute(null, bTut.result) === 'pacifist', '간고등어 생존 후 MERCY 자비 → result=spare → 불살모드');
+    const bTut2 = createBattle(basePlayer(), 'tutorial_fish', { seed: 1302 });
+    drainMsgs(bTut2); bTut2.aim = { pos: 0.5, dir: 1, speed: 0.9, t: 0 }; bTut2.phase = 'aim';
+    battleAimConfirm(bTut2); battleAfterFight(bTut2); drainMsgs(bTut2);
+    check(bTut2.result === 'kill' && resolveRoute(null, bTut2.result) === 'genocide', '간고등어 FIGHT 처치 → result=kill → 몰살모드');
+  }
+
+  // 불살 확정 상태: 일반 몹1 4종 · 대방어 · Bee 전투에서 FIGHT(처치 포함)를 해도 route 가 그대로다
+  const pacState = (eid) => {
+    const st = basePlayer(); st.char = 'knit'; st.route = 'pacifist'; st.flags = { route: 'pacifist', tutorial_done: true };
+    st.zone = 'honey_corridor'; st.x = 120; st.y = 120;
+    return st;
+  };
+  for (const eid of ['frog', 'fly', 'icegoblin', 'firegoblin', 'defender']) {
+    const st = pacState(eid);
+    const b = createBattle(st, eid, { seed: 1400 });
+    drainMsgs(b);
+    check(st.route === 'pacifist' && st.flags.route === 'pacifist', `${ENEMIES[eid].name}: 전투 시작만으로 루트 불변`);
+    const turns = doKillWithFights(b, 20);
+    battleApplyToState(b, st);
+    check(b.result === 'kill' && b.phase === 'done', `${ENEMIES[eid].name}: FIGHT 반복으로 처치 완료 (${turns}턴)`);
+    check(st.route === 'pacifist' && st.flags.route === 'pacifist' && resolveRoute(st.route, b.result) === 'pacifist',
+      `${ENEMIES[eid].name}: FIGHT로 처치해도 불살모드(pacifist) 유지`);
+  }
+  {
+    const st = pacState('bee_final');
+    const b = createBattle(st, 'bee_final', { seed: 1401 });
+    drainMsgs(b);
+    const hp0 = b.hp;
+    for (let i = 0; i < 3; i++) {
+      toMenu(b);
+      battleSetCommand(b, 0); battleSelectCommand(b);
+      b.aim.pos = 0.5; battleAimConfirm(b); battleAfterFight(b);
+      const blocked = b.fx.blocked;
+      check(blocked && b.hp === hp0, `Bee: FIGHT ${i + 1}회차 무효(공격 통하지 않음) · HP 불변`);
+      drainMsgs(b);
+      if (b.phase === 'dodge') runDodgeKeepAlive(b);
+      drainMsgs(b);
+      check(st.route === 'pacifist' && st.flags.route === 'pacifist', `Bee: FIGHT ${i + 1}회차 후에도 불살모드 유지`);
+    }
+    battleApplyToState(b, st);
+    check(st.route === 'pacifist' && st.flags.route === 'pacifist' && b.result !== 'kill', 'Bee: FIGHT 반복 후에도 불살·생존 유지');
+    // 자비로만 승리 → 불살 유지
+    toMenu(b); doSpare(b); drainMsgs(b); drainMsgs(b);
+    battleApplyToState(b, st);
+    check(st.route === 'pacifist' && b.result === 'spare', 'Bee: MERCY 자비 승리 후에도 불살 유지');
+    const sv = sanitizeSave(st);
+    check(sv.route === 'pacifist' && sv.flags.route === 'pacifist', '저장 정리(sanitizeSave) 후에도 불살 유지');
+  }
 }
 // 중간보스 대방어
 {
@@ -1215,7 +1287,31 @@ section('14. 이동·충돌 안정성 · 소리 엔진 API · 조이스틱 입�
   ae.setMuted(false);
   check(ae.status() === 'locked', '음소거 해제 후 다시 locked');
   check(!!TRACKS.extra_boss && !!TRACKS.infinity && TRACKS.extra_boss.bpm > 150 && TRACKS.infinity.bpm > 170, '도전 보스 전용 BGM(extra_boss 172BPM · infinity 184BPM)');
-  check(ENEMIES.queen_bee.bgm === 'extra_boss' && ENEMIES.bee_god.bgm === 'extra_boss' && ENEMIES.infinity_bee.bgm === 'infinity', '도전 보스 3종 BGM 연결');
+  check(ENEMIES.queen_bee.bgm === 'extra_boss' && ENEMIES.bee_god.bgm === 'boss_god' && ENEMIES.infinity_bee.bgm === 'infinity', '도전 보스 3종 전용 BGM 연결 (여왕=extra_boss · 신=boss_god · 인피니티=infinity)');
+  // ── 캐릭터·보스별 전투 BGM 분리 (지우 님 요청: "노래도 캐릭터마다 바꿔줘") ──
+  {
+    const want = {
+      tutorial_fish: 'tut_fish', frog: 'mob_frog', fly: 'mob_fly', icegoblin: 'mob_ice', firegoblin: 'mob_fire',
+      defender: 'boss_defender', bee_final: 'boss_bee', user: 'boss_user',
+      queen_bee: 'extra_boss', bee_god: 'boss_god', infinity_bee: 'infinity',
+    };
+    check(ENEMY_IDS.length === 11 && ENEMY_IDS.every((id) => ENEMIES[id].bgm === want[id]), '적/보스 11종 모두 전용 BGM 트랙 배정');
+    const bgms = ENEMY_IDS.map((id) => ENEMIES[id].bgm);
+    check(new Set(bgms).size === ENEMY_IDS.length, '적/보스 11종 BGM 트랙 ID 모두 서로 다름 (중복 0)');
+    check(bgms.every((b) => !!TRACKS[b] && TRACKS[b].bpm > 40 && TRACKS[b].ch.length >= 2), '배정된 BGM 트랙 11개 모두 존재 · 유효');
+    // 멜로디·템포·음색이 서로 겹치지 않는지 (리드 채널 첫 8음 + bpm + 채널 음색 서명 비교)
+    const sig = (b) => { const t = TRACKS[b]; return t.bpm + '|' + t.ch.map((c) => c.wave).join(',') + '|' + t.ch[0].seq.slice(0, 8).map((n) => n.name || '-').join(' '); };
+    const melodySig = (b) => TRACKS[b].ch[0].seq.slice(0, 8).map((n) => n.name || '-').join(' ');
+    check(new Set(bgms.map(melodySig)).size === ENEMY_IDS.length, '적/보스 11종 리드 멜로디 8음 모두 서로 다름');
+    check(new Set(bgms.map(sig)).size === ENEMY_IDS.length, '적/보스 11종 (BPM·음색·멜로디) 서명 모두 서로 다름');
+    check(new Set(bgms.filter((b) => !['extra_boss'].includes(b)).map((b) => TRACKS[b].bpm)).size >= 10, '적/보스 BGM 템포가 사실상 모두 다름 (10종 이상 서로 다른 BPM)');
+    check(TRACKS.boss_user.bpm >= 190 && TRACKS.boss_user.bpm > TRACKS.boss_bee.bpm && TRACKS.boss_bee.bpm > TRACKS.mob_frog.bpm,
+      `스틱맨 보스 boss_user 는 가장 빠른 196 BPM 긴장 테마 (user ${TRACKS.boss_user.bpm} > bee ${TRACKS.boss_bee.bpm} > frog ${TRACKS.mob_frog.bpm})`);
+    // 전투 시작 시 main 이 쓰는 규칙: enemy.bgm 우선, 없으면 boss/battle 폴백
+    const pick = (id) => ENEMIES[id].bgm || (ENEMIES[id].boss ? 'boss' : 'battle');
+    check(['frog', 'tutorial_fish', 'defender', 'bee_final', 'user', 'queen_bee', 'bee_god', 'infinity_bee'].every((id) => pick(id) === ENEMIES[id].bgm && pick(id) !== 'battle' && pick(id) !== 'boss'),
+      '전투 진입 BGM 선택식(enemy.bgm || boss/battle)이 11종 모두 전용 곡을 고름');
+  }
   // 캐릭터 외형(스프라이트)에서 몹 팔레트가 아닌 주인공 5종 사용
   check(['knit', 'knight', 'mage', 'archer', 'star'].every((id) => HERO_IDS.includes(id)), '플레이어 캐릭터 5종 스프라이트 등록');
 }
