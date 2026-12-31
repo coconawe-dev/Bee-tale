@@ -1,27 +1,27 @@
 // Bee-tale 메인 게임 루프 — 오버월드/대화/상점/메뉴/전투/엔딩/입력/레이아웃
-import { VW, VH, TILE, PLAYER_SPEED, ITEMS, ITEM_MAX, SHOP_STOCK, ENC_MIN_DIST, ENC_STEP, SAVE_KEY, ROUTE_LABEL, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG, CHARACTERS, CHARACTER_IDS, CHARACTER_KEY, charFor, charIndexOf, statsForChar, statsForLv, ROAMER_COUNTS, ENEMIES } from './config.js?v=4';
-import { ZONES, mapWidth, mapHeight, tileAt } from './maps.js?v=4';
+import { VW, VH, TILE, PLAYER_SPEED, ITEMS, ITEM_MAX, SHOP_STOCK, ENC_MIN_DIST, ENC_STEP, SAVE_KEY, ROUTE_LABEL, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG, CHARACTERS, CHARACTER_IDS, CHARACTER_KEY, charFor, charIndexOf, statsForChar, statsForLv, ROAMER_COUNTS, ENEMIES } from './config.js?v=5';
+import { ZONES, mapWidth, mapHeight, tileAt } from './maps.js?v=5';
 import {
   NPCS, OPENING_LINES, OPENING_TEXT, ENDINGS, CREDITS, DEFENDER_INTRO_LINES, BEE_INTRO_LINES,
   BEE_SPARE_TEXT, USER_INTRO_LINES, USER_KILL_TEXT, ROUTE_LOCKED, DEFENDER_AFTER,
   CHAMPION_ENDING, EXTRA_CLEAR_LINES, EXTRA_UNLOCK_NOTICE, resolveRoute,
-} from './story.js?v=4';
-import { stripRich } from './text.js?v=4';
+} from './story.js?v=5';
+import { stripRich } from './text.js?v=5';
 import {
   defaultSave, loadFromStorage, saveToStorage, hasSave, saveSummary,
   isExtraUnlocked, extraStageUnlocked, extraStageCleared, extraProgressOf,
-} from './save.js?v=4';
-import { createTouchGuard } from './touchguard.js?v=4';
+} from './save.js?v=5';
+import { createTouchGuard } from './touchguard.js?v=5';
 import {
   moveWithCollision, clampCamera, checkExit, checkTrigger, pickInteractable,
   createEncounterMeter, stepEncounterMeter, tileUnder, pickEncounter,
-} from './world.js?v=4';
-import * as B from './battle.js?v=4';
-import { AudioEngine } from './audio.js?v=4';
+} from './world.js?v=5';
+import * as B from './battle.js?v=5';
+import { AudioEngine } from './audio.js?v=5';
 import {
   Renderer, renderOverworld, renderBattle, renderTitle, renderIntro, renderShop,
   renderPauseMenu, renderGameOver, renderEnding, renderExtraSelect, renderCharSelect,
-} from './render.js?v=4';
+} from './render.js?v=5';
 
 const NPC_PITCH = { arom: 2, jangdol: -1, monggeul: 1, kongi: 3, wing: 2, guard: -2 };
 const DIR_VEC = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };

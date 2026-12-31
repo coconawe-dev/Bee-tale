@@ -1,13 +1,13 @@
 // Bee-tale 렌더러 — 오버월드 타일/오브젝트, 전투 화면, UI, 텍스트
-import { VW, VH, TILE, BOX, CMD_Y, CMD_H, ITEMS, PLAYER_NAME, ROUTE_LABEL, EXTRA_STAGES, CHARACTERS, charFor, statsForChar } from './config.js?v=4';
-import { tileAt, mapWidth } from './maps.js?v=4';
-import { hash2 } from './world.js?v=4';
-import { parseRich } from './text.js?v=4';
-import { CHAMPION_ENDING } from './story.js?v=4';
-import { buffDesc } from './battle.js?v=4';
+import { VW, VH, TILE, BOX, CMD_Y, CMD_H, ITEMS, PLAYER_NAME, ROUTE_LABEL, EXTRA_STAGES, CHARACTERS, charFor, statsForChar } from './config.js?v=5';
+import { tileAt, mapWidth, mapHeight } from './maps.js?v=5';
+import { hash2 } from './world.js?v=5';
+import { parseRich } from './text.js?v=5';
+import { CHAMPION_ENDING } from './story.js?v=5';
+import { buffDesc } from './battle.js?v=5';
 import {
   drawEnemySprite, drawOverworldChar, drawHeroSprite, drawSaveFlower, drawSign, drawStatue,
-} from './sprites.js?v=4';
+} from './sprites.js?v=5';
 
 export const FONT = "'Galmuri11','DungGeunMo','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',system-ui,sans-serif";
 
@@ -215,7 +215,8 @@ export class Renderer {
 }
 
 // ── 타일 렌더링 ───────────────────────────────────────────────
-const THEME_BG = { ruin: '#0a0916', crystal: '#090d18', underground: '#0c0a14', wind: '#08101a', judgment: '#120b04' };
+const THEME_BG = { ruin: '#0a0916', crystal: '#090d18', underground: '#0c0a14', wind: '#08101a', judgment: '#120b04',
+  marsh: '#07130f', frost: '#071021', ember: '#150806', observatory: '#060a1c', sanctum: '#0a0c14' };
 
 // 물/샘 웅덩이 (테마별 색) — 노란 꿀 웅덩이 대신 푸른 물 · 회복 샘 · 황금빛 연못
 function drawPool(ctx, x, y, t, tx, ty, theme) {
@@ -226,6 +227,11 @@ function drawPool(ctx, x, y, t, tx, ty, theme) {
     wind: ['#10304a', '#1f5f88', '#7fd6ff', 'rgba(220,246,255,0.7)'],
     ruin: ['#15303e', '#245a70', '#7fd6ff', 'rgba(220,250,255,0.65)'],
     judgment: ['#6a4a10', '#b8862a', '#ffe08a', 'rgba(255,250,220,0.7)'],
+    marsh: ['#12352c', '#1e5a44', '#7fe6b0', 'rgba(220,255,235,0.6)'],
+    frost: ['#153a52', '#2a6a8c', '#a8f0ff', 'rgba(235,252,255,0.8)'],
+    ember: ['#5a1206', '#c23a12', '#ffb040', 'rgba(255,230,150,0.9)'],
+    observatory: ['#1a3050', '#3a6aa0', '#d8f0ff', 'rgba(255,255,255,0.9)'],
+    sanctum: ['#12283c', '#1f4a6e', '#7fd0ff', 'rgba(220,245,255,0.8)'],
   }[theme] || ['#15303e', '#245a70', '#7fd6ff', 'rgba(220,250,255,0.65)'];
   ctx.fillStyle = P[0]; ctx.fillRect(x, y, 16, 16);
   ctx.fillStyle = P[1]; ctx.fillRect(x + 1, y + 1, 14, 14);
@@ -433,7 +439,311 @@ function drawTile(ctx, zone, ch, tx, ty, t) {
     return;
   }
 
+  // ══ 안개 낀 늪지대 (marsh): 이끼 낀 초록 석조 · 연꽃 물웅덩이 · 나무 다리 · 이끼 석조 ══
+  if (theme === 'marsh') {
+    if (ch === '#') {
+      ctx.fillStyle = '#0f1d17'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#1f3a2c'; ctx.fillRect(x, y, 16, 4);
+      ctx.fillStyle = '#2f5a44'; ctx.fillRect(x + ((h * 10) | 0), y + 1, 3, 2);
+      ctx.fillStyle = '#08130e'; ctx.fillRect(x, y + 8, 16, 1); ctx.fillRect(x + ((h * 12) | 0), y + 9, 1, 7);
+      if (h < 0.4) { ctx.fillStyle = '#3f8a5a'; ctx.fillRect(x + 2 + ((h * 7) | 0), y + 9, 5, 2); }
+      if (h > 0.82) { ctx.fillStyle = 'rgba(190,255,170,0.6)'; ctx.fillRect(x + 6, y + 5, 2, 2); }
+      return;
+    }
+    if (ch === '~') { drawPool(ctx, x, y, t, tx, ty, 'marsh'); return; }
+    if (ch === 'T') {
+      // 늪지대 도깨비불 등불 기둥
+      ctx.fillStyle = '#16261f'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#0c1712'; ctx.fillRect(x + 3, y + 13, 10, 3);
+      ctx.fillStyle = '#3a4a3f'; ctx.fillRect(x + 6, y + 6, 4, 8);
+      ctx.fillStyle = '#5a7a64'; ctx.fillRect(x + 6, y + 6, 1, 8);
+      ctx.fillStyle = '#1a2a22'; ctx.fillRect(x + 4, y + 1, 8, 6);
+      const fl = 0.55 + 0.45 * Math.sin(t * 4.2 + tx * 1.9 + ty);
+      ctx.fillStyle = `rgba(140,255,170,${0.2 + fl * 0.3})`; ctx.beginPath(); ctx.arc(x + 8, y + 4, 8 + fl * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#9dff9a'; ctx.fillRect(x + 6, y + 2, 4, 4);
+      ctx.fillStyle = '#eaffd8'; ctx.fillRect(x + 7, y + 3, 2, 2);
+      return;
+    }
+    if (ch === 'H') {
+      // 이끼 낀 석조 (제실 벽 · 석문)
+      ctx.fillStyle = '#33443c'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#4a6150'; ctx.fillRect(x, y, 16, 3);
+      ctx.fillStyle = '#22302a'; ctx.fillRect(x, y + 13, 16, 3);
+      ctx.fillStyle = '#3f7a52'; ctx.fillRect(x + ((h * 8) | 0), y + 1, 6, 2);
+      ctx.fillStyle = '#26352e'; ctx.fillRect(x + 3, y + 6, 10, 1); ctx.fillRect(x + 7, y + 6, 1, 7);
+      ctx.fillStyle = '#5f7f6a'; ctx.fillRect(x + 4, y + 9, 2, 2);
+      if (h > 0.7) { ctx.fillStyle = 'rgba(170,255,180,0.55)'; ctx.fillRect(x + 11, y + 5, 2, 2); }
+      return;
+    }
+    if (ch === '.') {
+      // 나무 다리 판자길
+      ctx.fillStyle = chk ? '#5a3f24' : '#4e351e'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#3a2814'; ctx.fillRect(x, y + 7, 16, 1); ctx.fillRect(x, y + 15, 16, 1);
+      ctx.fillStyle = '#6e4f2e'; ctx.fillRect(x + (chk ? 2 : 10), y + 3, 5, 1); ctx.fillRect(x + (chk ? 9 : 3), y + 11, 4, 1);
+      ctx.fillStyle = '#2a1c0e'; ctx.fillRect(x + 12, y + 5, 1, 1); ctx.fillRect(x + 3, y + 13, 1, 1);
+      return;
+    }
+    // 늪지대 바닥: 이끼 낀 초록 흙
+    ctx.fillStyle = chk ? '#22382c' : '#1e3328'; ctx.fillRect(x, y, 16, 16);
+    ctx.fillStyle = 'rgba(8,20,14,0.55)'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
+    if (ch === '*') {
+      ctx.fillStyle = chk ? '#1c3a30' : '#183228'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#2a4f3e'; ctx.fillRect(x + ((h * 9) | 0), y + 3, 3, 2); ctx.fillRect(x + 9, y + 10, 4, 2);
+      if (h > 0.6) { ctx.fillStyle = 'rgba(130,230,170,0.35)'; ctx.fillRect(x + 4, y + 6, 2, 2); }
+    } else if (h < 0.35) {
+      ctx.fillStyle = '#2f5a40'; ctx.fillRect(x + (((h * 1000) | 0) % 10), y + 2 + (((h * 433) | 0) % 10), 4, 2);
+      ctx.fillStyle = '#4f8a66'; ctx.fillRect(x + 3, y + 8, 1, 3);
+    }
+    return;
+  }
+
+  // ══ 얼어붙은 얼음 동굴 (frost): 반짝이는 얼음 바닥 · 고드름 기둥 · 얼음 블록 ══
+  if (theme === 'frost') {
+    if (ch === '#') {
+      ctx.fillStyle = '#131c2c'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#2a3f5c'; ctx.fillRect(x, y, 16, 4);
+      ctx.fillStyle = '#4a6c94'; ctx.fillRect(x + ((h * 10) | 0), y + 1, 3, 2);
+      ctx.fillStyle = '#0a111c'; ctx.fillRect(x, y + 8, 16, 1);
+      if (h < 0.4) { ctx.fillStyle = '#3a6a94'; ctx.fillRect(x + 2 + ((h * 7) | 0), y + 9, 5, 2); }
+      if (h > 0.78) { ctx.fillStyle = 'rgba(200,245,255,0.7)'; ctx.fillRect(x + 6, y + 5, 2, 3); }
+      return;
+    }
+    if (ch === '~') { drawPool(ctx, x, y, t, tx, ty, 'frost'); return; }
+    if (ch === 'T') {
+      // 고드름 기둥
+      ctx.fillStyle = '#182338'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#0c1422'; ctx.fillRect(x + 3, y + 13, 10, 3);
+      ctx.fillStyle = '#1c2c48'; ctx.fillRect(x + 5, y + 1, 6, 13);
+      ctx.fillStyle = '#7fd0f0'; ctx.fillRect(x + 6, y + 2, 3, 11);
+      ctx.fillStyle = '#e8fbff'; ctx.fillRect(x + 6, y + 2, 1, 6);
+      ctx.fillStyle = '#4a9ac8'; ctx.fillRect(x + 2, y + 8, 3, 5); ctx.fillRect(x + 11, y + 6, 3, 7);
+      ctx.fillStyle = '#bfeaff'; ctx.fillRect(x + 3, y + 9, 1, 3); ctx.fillRect(x + 12, y + 7, 1, 4);
+      const gl = 0.5 + 0.5 * Math.sin(t * 3.2 + tx + ty);
+      ctx.fillStyle = `rgba(190,240,255,${0.2 + gl * 0.4})`; ctx.fillRect(x + 7, y + 4 + ((gl * 5) | 0), 1, 2);
+      return;
+    }
+    if (ch === 'H') {
+      // 얼음 블록
+      ctx.fillStyle = '#3a6a98'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#5688b8'; ctx.fillRect(x + 1, y + 1, 14, 2);
+      ctx.fillStyle = '#8fd0f0'; ctx.fillRect(x + 1, y + 1, 2, 13);
+      ctx.fillStyle = '#24486e'; ctx.fillRect(x, y + 13, 16, 3);
+      ctx.fillStyle = 'rgba(220,248,255,0.55)'; ctx.fillRect(x + 5, y + 5, 5, 1); ctx.fillRect(x + 9, y + 9, 3, 1);
+      if (h > 0.7) ctx.fillRect(x + 11, y + 4, 2, 2);
+      return;
+    }
+    if (ch === '.') {
+      // 반짝이는 얼음 길
+      ctx.fillStyle = chk ? '#6ea8cc' : '#659ec2'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = 'rgba(230,250,255,0.65)'; ctx.fillRect(x + 2 + ((h * 6) | 0), y + 3 + (((h * 4) | 0) % 4), 5, 1);
+      if (h > 0.5) ctx.fillRect(x + 9, y + 9, 3, 1);
+      ctx.fillStyle = 'rgba(20,50,80,0.35)'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
+      return;
+    }
+    // 얼음 바닥
+    ctx.fillStyle = chk ? '#2f4a66' : '#2a435d'; ctx.fillRect(x, y, 16, 16);
+    ctx.fillStyle = 'rgba(12,24,40,0.55)'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
+    if (ch === '*') {
+      // 눈이 내려앉은 서식지
+      ctx.fillStyle = chk ? '#3b5a78' : '#35526e'; ctx.fillRect(x, y, 16, 16);
+      if (h > 0.45) { ctx.fillStyle = 'rgba(220,245,255,0.75)'; ctx.fillRect(x + ((h * 9) | 0), y + 4 + (((h * 7) | 0) % 8), 3, 2); }
+      ctx.fillStyle = '#26405a'; ctx.fillRect(x + 10, y + 10, 3, 2);
+    } else if (h < 0.3) {
+      ctx.fillStyle = 'rgba(200,240,255,0.4)'; ctx.fillRect(x + (((h * 1000) | 0) % 10), y + 4 + (((h * 433) | 0) % 8), 3, 1);
+    }
+    return;
+  }
+
+  // ══ 타오르는 용암 단층 (ember): 현무암 · 붉은 용암 강 · 화산 다리 · 불꽃 등불 ══
+  if (theme === 'ember') {
+    if (ch === '#') {
+      ctx.fillStyle = '#1a1214'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#3a2224'; ctx.fillRect(x, y, 16, 4);
+      ctx.fillStyle = '#5a3230'; ctx.fillRect(x + ((h * 10) | 0), y + 1, 3, 2);
+      ctx.fillStyle = '#0c0708'; ctx.fillRect(x, y + 8, 16, 1);
+      if (h < 0.35) { ctx.fillStyle = '#ff7a2a'; ctx.fillRect(x + 3 + ((h * 7) | 0), y + 9, 4, 1); }
+      if (h > 0.85) { ctx.fillStyle = 'rgba(255,150,60,0.6)'; ctx.fillRect(x + 7, y + 10, 2, 3); }
+      return;
+    }
+    if (ch === '~') {
+      // 용암 강 — 이글거리는 융암 + 식은 껍질
+      const ph = t * 1.4 + tx * 0.7 + ty * 0.9;
+      const glow = 0.5 + 0.5 * Math.sin(ph * 1.7);
+      ctx.fillStyle = '#3a0d06'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#a82a0c'; ctx.fillRect(x + 1, y + 1, 14, 14);
+      ctx.fillStyle = `rgba(255,${(120 + ((glow * 70) | 0))},40,0.75)`;
+      const ox = 2 + Math.round(Math.sin(ph) * 3), oy = 3 + Math.round(Math.cos(ph * 0.8) * 3);
+      ctx.fillRect(x + ox, y + oy, 7, 3);
+      ctx.fillStyle = 'rgba(255,230,150,0.85)'; ctx.fillRect(x + ox + 2, y + oy + 1, 3, 1);
+      ctx.fillStyle = '#2a0a05';
+      if ((tx + ty) % 3 === 0) ctx.fillRect(x + 3, y + 11, 5, 2);
+      if ((tx * 2 + ty) % 4 === 0) ctx.fillRect(x + 10, y + 7, 3, 1);
+      ctx.fillStyle = 'rgba(60,14,6,0.6)'; ctx.fillRect(x, y, 16, 1); ctx.fillRect(x, y, 1, 16);
+      return;
+    }
+    if (ch === 'T') {
+      // 불꽃 등불 기둥
+      ctx.fillStyle = '#241a1c'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#120c0d'; ctx.fillRect(x + 3, y + 13, 10, 3);
+      ctx.fillStyle = '#3e2c2c'; ctx.fillRect(x + 6, y + 6, 4, 8);
+      ctx.fillStyle = '#5e4440'; ctx.fillRect(x + 6, y + 6, 1, 8);
+      ctx.fillStyle = '#1e1416'; ctx.fillRect(x + 4, y + 1, 8, 6);
+      const fl = 0.55 + 0.45 * Math.sin(t * 6 + tx * 1.7 + ty * 0.9);
+      ctx.fillStyle = `rgba(255,140,50,${0.24 + fl * 0.3})`; ctx.beginPath(); ctx.arc(x + 8, y + 4, 8 + fl * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff8a2a'; ctx.fillRect(x + 6, y + 2, 4, 4);
+      ctx.fillStyle = '#ffe07a'; ctx.fillRect(x + 7, y + 3, 2, 2);
+      return;
+    }
+    if (ch === 'H') {
+      // 현무암 주상절리 블록
+      ctx.fillStyle = '#2c2226'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#4a3538'; ctx.fillRect(x, y, 16, 3);
+      ctx.fillStyle = '#191215'; ctx.fillRect(x + 5, y + 3, 1, 13); ctx.fillRect(x + 10, y + 3, 1, 13);
+      ctx.fillStyle = '#3a2a2c'; ctx.fillRect(x + 2, y + 9, 3, 2); ctx.fillRect(x + 11, y + 6, 3, 2);
+      if (h > 0.6) { ctx.fillStyle = 'rgba(255,120,50,0.6)'; ctx.fillRect(x + 6, y + 5, 1, 4); }
+      return;
+    }
+    if (ch === '.') {
+      // 화산 다리 · 검은 화산재 길
+      ctx.fillStyle = chk ? '#382c30' : '#31262a'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = 'rgba(255,140,60,0.35)'; ctx.fillRect(x, y + 7, 16, 1);
+      ctx.fillStyle = '#1c1417'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
+      if (h > 0.6) { ctx.fillStyle = 'rgba(255,170,90,0.5)'; ctx.fillRect(x + 3 + ((h * 7) | 0), y + 3, 2, 1); }
+      return;
+    }
+    // 현무암 바닥
+    ctx.fillStyle = chk ? '#241a1e' : '#20171a'; ctx.fillRect(x, y, 16, 16);
+    ctx.fillStyle = 'rgba(8,4,5,0.55)'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
+    if (ch === '*') {
+      // 불씨 서식지
+      ctx.fillStyle = chk ? '#2c1e21' : '#281a1d'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#3e2828'; ctx.fillRect(x + ((h * 9) | 0), y + 4, 4, 2); ctx.fillRect(x + 8, y + 10, 3, 2);
+      if (h > 0.45) { ctx.fillStyle = '#ff8a3a'; ctx.fillRect(x + 4 + ((h * 5) | 0), y + 8, 2, 2); }
+    } else if (h < 0.2) {
+      ctx.fillStyle = '#4a2c28'; ctx.fillRect(x + (((h * 1000) | 0) % 10), y + 3 + (((h * 433) | 0) % 9), 4, 1);
+    }
+    return;
+  }
+
+  // ══ 별빛 천문대 (observatory): 밤하늘 유리 돔 · 별자리 바닥 · 달빛 샘 · 망원경 ══
+  if (theme === 'observatory') {
+    if (ch === '#') {
+      ctx.fillStyle = '#11183a'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#26306a'; ctx.fillRect(x, y, 16, 4);
+      ctx.fillStyle = '#3c4a8e'; ctx.fillRect(x + ((h * 10) | 0), y + 1, 3, 2);
+      ctx.fillStyle = '#0a0f26'; ctx.fillRect(x, y + 8, 16, 1);
+      if (h > 0.82) { ctx.fillStyle = 'rgba(220,230,255,0.7)'; ctx.fillRect(x + 4 + ((h * 7) | 0), y + 10, 1, 1); }
+      if (h < 0.2) { ctx.fillStyle = 'rgba(220,230,255,0.6)'; ctx.fillRect(x + 9, y + 6, 1, 1); }
+      return;
+    }
+    if (ch === '~') { drawPool(ctx, x, y, t, tx, ty, 'observatory'); return; }
+    if (ch === 'T') {
+      // 별빛 등불 기둥
+      ctx.fillStyle = chk ? '#1e2650' : '#1a2248'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#0e1430'; ctx.fillRect(x + 3, y + 13, 10, 3);
+      ctx.fillStyle = '#46558e'; ctx.fillRect(x + 6, y + 6, 4, 8);
+      ctx.fillStyle = '#8a9ae0'; ctx.fillRect(x + 6, y + 6, 1, 8);
+      ctx.fillStyle = '#141b3c'; ctx.fillRect(x + 4, y + 1, 8, 6);
+      const fl = 0.55 + 0.45 * Math.sin(t * 3.6 + tx * 1.3 + ty * 1.1);
+      ctx.fillStyle = `rgba(170,200,255,${0.22 + fl * 0.3})`; ctx.beginPath(); ctx.arc(x + 8, y + 4, 8 + fl * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#bcd4ff'; ctx.fillRect(x + 6, y + 2, 4, 4);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 7, y + 3, 2, 2);
+      return;
+    }
+    if (ch === 'H') {
+      // 유리 돔 벽 (은빛 프레임 + 별이 비치는 유리)
+      ctx.fillStyle = '#6a7ac0'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#2a3a7a'; ctx.fillRect(x + 2, y + 2, 12, 12);
+      ctx.fillStyle = '#3d55a4'; ctx.fillRect(x + 2, y + 2, 12, 3);
+      ctx.fillStyle = 'rgba(200,225,255,0.55)'; ctx.fillRect(x + 4, y + 6, 2, 5); ctx.fillRect(x + 7, y + 4, 2, 2);
+      if (h > 0.7) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 10, y + 8, 2, 2); }
+      ctx.fillStyle = '#8a9ae4'; ctx.fillRect(x + 7, y + 2, 2, 12);
+      return;
+    }
+    if (ch === '.') {
+      // 별자리 바닥 — 별 점과 연결선
+      ctx.fillStyle = chk ? '#20285c' : '#1c2454'; ctx.fillRect(x, y, 16, 16);
+      const sx = 3 + (((h * 900) | 0) % 10), sy = 3 + (((h * 577) | 0) % 10);
+      ctx.fillStyle = 'rgba(140,165,255,0.4)';
+      if (chk) { ctx.fillRect(x + sx, y + sy, 1, 1); ctx.fillRect(x + 12, y + 11, 1, 1); ctx.fillRect(x + sx, y + sy, 1, Math.max(1, 11 - sy)); }
+      else { ctx.fillRect(x + 4, y + 4, 1, 1); ctx.fillRect(x + 11, y + 5, 1, 1); }
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; if (h > 0.6) ctx.fillRect(x + sx, y + sy, 2, 2);
+      ctx.fillStyle = 'rgba(12,18,44,0.55)'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
+      return;
+    }
+    // 천문대 바닥
+    ctx.fillStyle = chk ? '#1a2048' : '#161c40'; ctx.fillRect(x, y, 16, 16);
+    ctx.fillStyle = 'rgba(8,12,30,0.55)'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
+    if (ch === '*') {
+      // 별이 쏟아지는 서식지 바닥
+      ctx.fillStyle = chk ? '#1e2658' : '#1a2250'; ctx.fillRect(x, y, 16, 16);
+      const tw = 0.5 + 0.5 * Math.sin(t * 3 + tx * 0.9 + ty * 1.3);
+      ctx.fillStyle = `rgba(210,225,255,${0.35 + tw * 0.55})`; ctx.fillRect(x + (((h * 11) | 0) % 13) + 1, y + (((h * 7) | 0) % 13) + 1, 2, 2);
+      if (h > 0.55) { ctx.fillStyle = 'rgba(120,150,255,0.4)'; ctx.fillRect(x + 10, y + 11, 3, 1); }
+    } else if (h < 0.16) {
+      ctx.fillStyle = 'rgba(200,220,255,0.55)'; ctx.fillRect(x + 4 + (((h * 1000) | 0) % 8), y + 5, 1, 1);
+    }
+    return;
+  }
+
+  // ══ 잊혀진 기사 묘지 (sanctum): 고대 석관 · 푸른 성화 · 부서진 검 · 황금 문장 ══
+  if (theme === 'sanctum') {
+    if (ch === '#') {
+      ctx.fillStyle = '#181b24'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#2e3344'; ctx.fillRect(x, y, 16, 4);
+      ctx.fillStyle = '#444c64'; ctx.fillRect(x + ((h * 10) | 0), y + 1, 3, 2);
+      ctx.fillStyle = '#0c0e14'; ctx.fillRect(x, y + 8, 16, 1); ctx.fillRect(x + ((h * 12) | 0), y + 9, 1, 7);
+      if (h < 0.35) { ctx.fillStyle = '#2a5a72'; ctx.fillRect(x + 2 + ((h * 7) | 0), y + 9, 5, 2); }
+      if (h > 0.84) { ctx.fillStyle = 'rgba(130,200,255,0.55)'; ctx.fillRect(x + 6, y + 5, 2, 2); }
+      return;
+    }
+    if (ch === '~') { drawPool(ctx, x, y, t, tx, ty, 'sanctum'); return; }
+    if (ch === 'T') {
+      // 푸른 성화 기둥
+      ctx.fillStyle = chk ? '#2a2f3e' : '#262b38'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#12151c'; ctx.fillRect(x + 3, y + 13, 10, 3);
+      ctx.fillStyle = '#4c5670'; ctx.fillRect(x + 6, y + 6, 4, 8);
+      ctx.fillStyle = '#7a88aa'; ctx.fillRect(x + 6, y + 6, 1, 8);
+      ctx.fillStyle = '#1a1e2a'; ctx.fillRect(x + 4, y + 1, 8, 6);
+      const fl = 0.55 + 0.45 * Math.sin(t * 4.6 + tx * 1.5 + ty * 0.8);
+      ctx.fillStyle = `rgba(120,190,255,${0.22 + fl * 0.32})`; ctx.beginPath(); ctx.arc(x + 8, y + 4, 8 + fl * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#7fc8ff'; ctx.fillRect(x + 6, y + 2, 4, 4);
+      ctx.fillStyle = '#eaf7ff'; ctx.fillRect(x + 7, y + 3, 2, 2);
+      return;
+    }
+    if (ch === 'H') {
+      // 고대 석관 · 묘역 석벽 (룬 + 황금 테두리)
+      ctx.fillStyle = '#3a4052'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#55607a'; ctx.fillRect(x + 1, y + 1, 14, 2);
+      ctx.fillStyle = '#222633'; ctx.fillRect(x, y + 13, 16, 3);
+      ctx.fillStyle = '#b89a4a'; ctx.fillRect(x + 7, y + 4, 2, 7); ctx.fillRect(x + 4, y + 6, 8, 1);
+      ctx.fillStyle = '#5a6a8a'; ctx.fillRect(x + 3, y + 10, 3, 1); ctx.fillRect(x + 10, y + 10, 3, 1);
+      if (h > 0.7) { ctx.fillStyle = 'rgba(150,205,255,0.55)'; ctx.fillRect(x + 2, y + 4, 1, 3); }
+      return;
+    }
+    if (ch === '.') {
+      // 제단으로 향하는 석판 길 (황금 인레이)
+      ctx.fillStyle = chk ? '#303848' : '#2b3242'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = 'rgba(184,154,74,0.45)'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
+      if (chk) { ctx.fillStyle = 'rgba(184,154,74,0.28)'; ctx.fillRect(x + 5, y + 5, 6, 6); ctx.fillStyle = 'rgba(140,200,255,0.4)'; ctx.fillRect(x + 7, y + 7, 2, 2); }
+      return;
+    }
+    // 묘지 바닥
+    ctx.fillStyle = chk ? '#262b36' : '#222731'; ctx.fillRect(x, y, 16, 16);
+    ctx.fillStyle = 'rgba(8,10,16,0.55)'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
+    if (ch === '*') {
+      // 묘지 흙 · 이끼 · 푸른 성화 가루
+      ctx.fillStyle = chk ? '#1f2b2b' : '#1b2526'; ctx.fillRect(x, y, 16, 16);
+      ctx.fillStyle = '#2c4a44'; ctx.fillRect(x + ((h * 9) | 0), y + 4, 4, 2);
+      if (h > 0.5) { ctx.fillStyle = 'rgba(130,200,255,0.5)'; ctx.fillRect(x + 9, y + 10, 2, 2); }
+    } else if (h < 0.16) {
+      ctx.fillStyle = '#333a48'; ctx.fillRect(x + (((h * 1000) | 0) % 10), y + 4 + (((h * 433) | 0) % 8), 4, 1);
+    }
+    return;
+  }
+
   // ══ 황금빛 심판의 복도 (judgment): 대리석·황금 복도 + 붉은 카펫 + 기둥 ══
+  if (theme === 'judgment') {
   if (ch === '#') {
     ctx.fillStyle = '#2b1c10'; ctx.fillRect(x, y, 16, 16);
     ctx.fillStyle = '#ffd24a'; ctx.fillRect(x, y, 16, 2);
@@ -465,6 +775,7 @@ function drawTile(ctx, zone, ch, tx, ty, t) {
   } else {
     ctx.fillStyle = 'rgba(150,90,10,0.35)'; ctx.fillRect(x, y + 15, 16, 1); ctx.fillRect(x + 15, y, 1, 16);
     if (h < 0.12) { ctx.fillStyle = 'rgba(255,240,200,0.35)'; ctx.fillRect(x + 4, y + 5, 5, 1); }
+  }
   }
 }
 
@@ -516,6 +827,85 @@ function drawThemeOverlay(ctx, zone, cam, t) {
       const px0 = cam.x + ((s * 6.1) % VW);
       const py0 = cam.y + 18 + ((s * 3.7) % 200);
       if (Math.sin(t * 2.2 + i * 2.1) > 0.82) { ctx.fillStyle = 'rgba(200,245,255,0.7)'; ctx.fillRect(px0 | 0, py0 | 0, 2, 2); }
+    }
+  } else if (zone.theme === 'marsh') {
+    // 몽환적인 초록 안개 띠 + 떠다니는 반딧불 포자
+    for (let i = 0; i < 5; i++) {
+      const bandY = cam.y + 26 + i * 46 + Math.sin(t * 0.4 + i) * 6;
+      const bandX = cam.x - 40 + ((t * (10 + i * 3) + i * 90) % (VW + 120));
+      const grd = ctx.createRadialGradient(bandX, bandY, 4, bandX, bandY, 70);
+      grd.addColorStop(0, 'rgba(150,230,190,0.13)'); grd.addColorStop(1, 'rgba(150,230,190,0)');
+      ctx.fillStyle = grd; ctx.fillRect(bandX - 74, bandY - 30, 148, 60);
+    }
+    for (let i = 0; i < 18; i++) {
+      const s = (i + 1) * 41.7;
+      const px0 = cam.x + ((s * 5.3 + Math.sin(t * 0.7 + i * 1.3) * 18 + t * 5) % VW);
+      const py0 = cam.y + 20 + ((Math.cos(t * 0.5 + i) * 0.5 + 0.5) * 190);
+      const a = 0.2 + 0.55 * ((Math.sin(t * 2.2 + i * 1.7) + 1) / 2);
+      ctx.fillStyle = i % 3 ? `rgba(170,255,190,${a})` : `rgba(240,255,170,${a})`;
+      ctx.fillRect(px0 | 0, py0 | 0, 2, 2);
+    }
+  } else if (zone.theme === 'frost') {
+    // 푸른 오로라 커튼 + 눈송이
+    for (let i = 0; i < 4; i++) {
+      const x0 = cam.x + ((t * (14 + i * 5) + i * 130) % (VW + 160)) - 80;
+      const y0 = cam.y + 16 + i * 14;
+      const grd = ctx.createLinearGradient(x0, y0, x0 + 60, y0 + 90);
+      grd.addColorStop(0, i % 2 ? 'rgba(110,255,200,0.16)' : 'rgba(130,180,255,0.16)');
+      grd.addColorStop(1, 'rgba(130,180,255,0)');
+      ctx.fillStyle = grd; ctx.beginPath();
+      ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x0 + 26, y0 + 30, x0 + 12, y0 + 110); ctx.lineTo(x0 + 74, y0 + 110); ctx.quadraticCurveTo(x0 + 70, y0 + 30, x0 + 46, y0); ctx.closePath(); ctx.fill();
+    }
+    for (let i = 0; i < 26; i++) {
+      const s = (i + 1) * 33.1;
+      const px0 = cam.x + ((s * 5.9 + Math.sin(t * 0.9 + i) * 14) % VW);
+      const py0 = cam.y + ((t * (16 + (i % 5) * 5) + s * 3.1) % (VH + 20)) - 10;
+      ctx.fillStyle = `rgba(225,248,255,${0.35 + 0.4 * ((i % 3) / 2)})`;
+      ctx.fillRect(px0 | 0, py0 | 0, 2, 2);
+    }
+  } else if (zone.theme === 'ember') {
+    // 떠오르는 불똥 + 아래쪽 열기 잔상
+    const grd = ctx.createLinearGradient(0, cam.y + 140, 0, cam.y + VH);
+    grd.addColorStop(0, 'rgba(255,110,40,0)'); grd.addColorStop(1, 'rgba(255,110,40,0.10)');
+    ctx.fillStyle = grd; ctx.fillRect(cam.x, cam.y + 140, VW, 100);
+    for (let i = 0; i < 22; i++) {
+      const s = (i + 1) * 37.9;
+      const px0 = cam.x + ((s * 6.3 + Math.sin(t * 1.4 + i * 1.9) * 12) % VW);
+      const py0 = cam.y + VH - ((t * (30 + (i % 5) * 9) + s * 4.1) % (VH + 20));
+      const a = 0.35 + 0.5 * ((Math.sin(t * 5 + i) + 1) / 2);
+      ctx.fillStyle = i % 2 ? `rgba(255,150,60,${a})` : `rgba(255,220,120,${a})`;
+      ctx.fillRect(px0 | 0, py0 | 0, 2, 2);
+    }
+  } else if (zone.theme === 'observatory') {
+    // 반짝이는 별 + 가끔 떨어지는 별똥별 + 은은한 성운
+    for (let i = 0; i < 30; i++) {
+      const s = (i + 1) * 29.3;
+      const px0 = cam.x + ((s * 7.1) % VW);
+      const py0 = cam.y + ((s * 4.3) % VH);
+      const tw = 0.5 + 0.5 * Math.sin(t * (1.2 + (i % 4) * 0.5) + i * 2.1);
+      ctx.fillStyle = `rgba(215,230,255,${0.15 + tw * 0.6})`;
+      ctx.fillRect(px0 | 0, py0 | 0, (i % 7 === 0) ? 2 : 1, (i % 7 === 0) ? 2 : 1);
+    }
+    const shoot = (t * 0.22) % 1;
+    if (shoot < 0.18) {
+      const k = shoot / 0.18;
+      const sx = cam.x + 40 + ((Math.floor(t * 0.22) * 97) % (VW - 90)) + k * 44;
+      const sy = cam.y + 26 + ((Math.floor(t * 0.22) * 53) % 70) + k * 26;
+      ctx.strokeStyle = `rgba(230,240,255,${0.7 * (1 - k)})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 10, sy - 6); ctx.stroke();
+    }
+    const neb = ctx.createRadialGradient(cam.x + VW * 0.5, cam.y + 70, 10, cam.x + VW * 0.5, cam.y + 70, 150);
+    neb.addColorStop(0, 'rgba(110,120,255,0.08)'); neb.addColorStop(1, 'rgba(110,120,255,0)');
+    ctx.fillStyle = neb; ctx.fillRect(cam.x, cam.y, VW, 190);
+  } else if (zone.theme === 'sanctum') {
+    // 푸른 성화의 온기 — 천천히 떠오르는 영혼 불꽃
+    for (let i = 0; i < 16; i++) {
+      const s = (i + 1) * 43.7;
+      const px0 = cam.x + ((s * 5.7 + Math.sin(t * 0.6 + i * 1.4) * 14) % VW);
+      const py0 = cam.y + VH - ((t * (11 + (i % 4) * 4) + s * 3.3) % (VH + 20));
+      const a = 0.18 + 0.4 * ((Math.sin(t * 1.8 + i) + 1) / 2);
+      ctx.fillStyle = i % 3 ? `rgba(130,200,255,${a})` : `rgba(200,235,255,${a})`;
+      ctx.fillRect(px0 | 0, py0 | 0, 2, 2);
     }
   }
 }
@@ -590,6 +980,211 @@ function drawDeco(ctx, o, t) {
     ctx.fillStyle = '#c73a40'; ctx.fillRect(o.x - 7 + sway, o.y - 32, 3, 22);
     ctx.fillStyle = '#ffd24a'; ctx.fillRect(o.x - 4 + sway, o.y - 26, 8, 2); ctx.fillRect(o.x - 1 + sway, o.y - 29, 2, 8);
     ctx.fillStyle = '#ffd24a'; ctx.fillRect(o.x - 7 + sway, o.y - 12, 14, 2);
+    return;
+  }
+  // ══ ?v=5 새 테마 장식 (늪지대 · 얼음 동굴 · 용암 단층 · 천문대 · 기사 묘지) ══
+  if (o.kind === 'lily') {
+    // 연꽃 + 연잎
+    const sw = Math.round(Math.sin(t * 2 + o.x * 0.05) * 1);
+    ctx.fillStyle = '#2f7a52'; ctx.beginPath(); ctx.ellipse(o.x, o.y - 1, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3f9a66'; ctx.fillRect(o.x - 4, o.y - 2, 3, 1);
+    ctx.fillStyle = '#ff9ad0'; ctx.fillRect(o.x - 2 + sw, o.y - 7, 4, 2); ctx.fillRect(o.x - 3 + sw, o.y - 6, 6, 2);
+    ctx.fillStyle = '#ffe1f0'; ctx.fillRect(o.x - 1 + sw, o.y - 8, 2, 2);
+    ctx.fillStyle = '#ffd24a'; ctx.fillRect(o.x - 1 + sw, o.y - 5, 2, 1);
+    return;
+  }
+  if (o.kind === 'reeds') {
+    // 갈대 · 부들
+    const sw = Math.round(Math.sin(t * 1.6 + o.x * 0.04) * 1.5);
+    for (let i = 0; i < 3; i++) {
+      const bx = o.x - 5 + i * 5, hh = 14 + (i % 2) * 5;
+      ctx.fillStyle = '#3f7a52'; ctx.fillRect(bx, o.y - hh, 1, hh);
+      ctx.fillStyle = '#8fbf6a'; ctx.fillRect(bx, o.y - hh, 1, 4);
+      ctx.fillStyle = i % 2 ? '#6a4a2a' : '#3a6a44'; ctx.fillRect(bx - 1 + sw, o.y - hh - 4, 3, 4);
+    }
+    return;
+  }
+  if (o.kind === 'moss_rock') {
+    // 이끼 낀 바위
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(o.x - 8, o.y - 2, 16, 3);
+    ctx.fillStyle = '#3a4a44'; ctx.fillRect(o.x - 7, o.y - 8, 14, 7);
+    ctx.fillStyle = '#2a3834'; ctx.fillRect(o.x - 5, o.y - 11, 10, 4);
+    ctx.fillStyle = '#4a6150'; ctx.fillRect(o.x - 3, o.y - 12, 6, 2);
+    ctx.fillStyle = '#3f7a52'; ctx.fillRect(o.x - 6, o.y - 7, 5, 2); ctx.fillRect(o.x + 1, o.y - 4, 4, 2);
+    ctx.fillStyle = '#6a8a76'; ctx.fillRect(o.x - 4, o.y - 10, 2, 1);
+    return;
+  }
+  if (o.kind === 'willow') {
+    // 늪지대 수양버들
+    const sw = Math.round(Math.sin(t * 1.3 + o.x * 0.03) * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(o.x - 9, o.y - 2, 18, 3);
+    ctx.fillStyle = '#3a2c1c'; ctx.fillRect(o.x - 3, o.y - 26, 6, 25);
+    ctx.fillStyle = '#5a442a'; ctx.fillRect(o.x - 3, o.y - 26, 2, 25);
+    ctx.fillStyle = '#1f4a3a'; ctx.fillRect(o.x - 14 + sw, o.y - 36, 28, 12);
+    ctx.fillStyle = '#2f6a4c'; ctx.fillRect(o.x - 11 + sw, o.y - 39, 22, 6);
+    ctx.fillStyle = '#4f9a6a'; ctx.fillRect(o.x - 8 + sw, o.y - 39, 6, 2);
+    ctx.fillStyle = '#2f6a4c'; ctx.fillRect(o.x - 13 + sw, o.y - 24, 3, 10); ctx.fillRect(o.x + 9 + sw, o.y - 24, 3, 9); ctx.fillRect(o.x - 5 + sw, o.y - 28, 2, 8); ctx.fillRect(o.x + 3 + sw, o.y - 28, 2, 9);
+    return;
+  }
+  if (o.kind === 'icicle') {
+    // 바닥에서 솟은 고드름 · 천장 고드름
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(o.x - 7, o.y - 1, 14, 2);
+    ctx.fillStyle = '#4a9ac8'; ctx.fillRect(o.x - 5, o.y - 12, 4, 12); ctx.fillRect(o.x + 1, o.y - 16, 4, 16); ctx.fillRect(o.x - 1, o.y - 8, 3, 8);
+    ctx.fillStyle = '#bfeaff'; ctx.fillRect(o.x - 4, o.y - 12, 1, 8); ctx.fillRect(o.x + 2, o.y - 16, 1, 11);
+    ctx.fillStyle = '#e8fbff'; ctx.fillRect(o.x + 2, o.y - 17, 2, 2);
+    return;
+  }
+  if (o.kind === 'snow_pile') {
+    // 눈더미
+    ctx.fillStyle = 'rgba(180,230,255,0.20)'; ctx.beginPath(); ctx.ellipse(o.x, o.y - 4, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#cfe6f6'; ctx.beginPath(); ctx.ellipse(o.x, o.y - 3, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f4fdff'; ctx.beginPath(); ctx.ellipse(o.x - 2, o.y - 5, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
+    return;
+  }
+  if (o.kind === 'frost_crystal') {
+    // 서리 결정
+    const gl = 0.5 + 0.5 * Math.sin(t * 2.6 + o.x * 0.2);
+    ctx.fillStyle = `rgba(150,230,255,${0.10 + gl * 0.10})`; ctx.beginPath(); ctx.arc(o.x, o.y - 8, 12 + gl * 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1c344e'; ctx.fillRect(o.x - 6, o.y - 14, 12, 13);
+    ctx.fillStyle = '#7fe0ff'; ctx.fillRect(o.x - 4, o.y - 13, 3, 12); ctx.fillRect(o.x + 1, o.y - 17, 3, 16);
+    ctx.fillStyle = '#e8fbff'; ctx.fillRect(o.x - 3, o.y - 12, 1, 5); ctx.fillRect(o.x + 2, o.y - 16, 1, 6);
+    return;
+  }
+  if (o.kind === 'frost_lamp') {
+    // 얼음 등불
+    const fl = 0.5 + 0.5 * Math.sin(t * 4 + o.x * 0.1);
+    ctx.fillStyle = `rgba(140,220,255,${0.10 + fl * 0.10})`; ctx.beginPath(); ctx.arc(o.x, o.y - 16, 18 + fl * 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(o.x - 4, o.y - 1, 8, 2);
+    ctx.fillStyle = '#3a5a7a'; ctx.fillRect(o.x - 1, o.y - 16, 2, 16);
+    ctx.fillStyle = '#6a9ac0'; ctx.fillRect(o.x - 4, o.y - 22, 8, 7);
+    ctx.fillStyle = fl > 0.5 ? '#c8f4ff' : '#8fd8ff'; ctx.fillRect(o.x - 2, o.y - 21, 4, 5);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(o.x - 1, o.y - 20, 2, 2);
+    return;
+  }
+  if (o.kind === 'lava_vent') {
+    // 용암 분출구 — 이글이글 끓는 균열
+    const bub = (t * 1.3 + o.x * 0.07) % 1;
+    ctx.fillStyle = 'rgba(255,120,40,0.12)'; ctx.beginPath(); ctx.arc(o.x, o.y - 3, 14 + bub * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1a0c08'; ctx.fillRect(o.x - 9, o.y - 4, 18, 5);
+    ctx.fillStyle = '#c23a12'; ctx.fillRect(o.x - 7, o.y - 3, 14, 3);
+    ctx.fillStyle = '#ffb040'; ctx.fillRect(o.x - 4 + Math.round(Math.sin(t * 2 + o.x) * 2), o.y - 3, 5, 2);
+    ctx.fillStyle = '#ffe07a'; ctx.fillRect(o.x - 6 + Math.round(bub * 10), o.y - 7 - Math.round(bub * 4), 2, 2);
+    return;
+  }
+  if (o.kind === 'basalt_rock') {
+    // 현무암 바위
+    ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fillRect(o.x - 8, o.y - 2, 16, 3);
+    ctx.fillStyle = '#2a2024'; ctx.fillRect(o.x - 7, o.y - 9, 14, 8);
+    ctx.fillStyle = '#3e2c2e'; ctx.fillRect(o.x - 5, o.y - 13, 10, 5);
+    ctx.fillStyle = '#191215'; ctx.fillRect(o.x - 2, o.y - 12, 1, 11); ctx.fillRect(o.x + 3, o.y - 8, 1, 7);
+    ctx.fillStyle = 'rgba(255,120,50,0.75)'; ctx.fillRect(o.x - 5, o.y - 5, 3, 1); ctx.fillRect(o.x + 2, o.y - 11, 2, 1);
+    return;
+  }
+  if (o.kind === 'brazier') {
+    // 불꽃 화로
+    const fl = 0.5 + 0.5 * Math.sin(t * 7 + o.x * 0.3);
+    ctx.fillStyle = `rgba(255,150,60,${0.12 + fl * 0.10})`; ctx.beginPath(); ctx.arc(o.x, o.y - 16, 20 + fl * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(o.x - 6, o.y - 1, 12, 2);
+    ctx.fillStyle = '#2e2224'; ctx.fillRect(o.x - 2, o.y - 12, 4, 11); ctx.fillRect(o.x - 6, o.y - 5, 12, 2);
+    ctx.fillStyle = '#4a3638'; ctx.fillRect(o.x - 7, o.y - 17, 14, 5); ctx.fillStyle = '#1c1214'; ctx.fillRect(o.x - 6, o.y - 17, 12, 1);
+    ctx.fillStyle = '#ff7a2a'; ctx.fillRect(o.x - 4, o.y - 25 - Math.round(fl * 2), 8, 8);
+    ctx.fillStyle = '#ffb84a'; ctx.fillRect(o.x - 2, o.y - 23 - Math.round(fl * 2), 4, 5);
+    ctx.fillStyle = '#fff0a8'; ctx.fillRect(o.x - 1, o.y - 21 - Math.round(fl * 2), 2, 3);
+    return;
+  }
+  if (o.kind === 'ember_rock') {
+    // 불씨가 박힌 돌
+    const gl = 0.5 + 0.5 * Math.sin(t * 3 + o.x * 0.11);
+    ctx.fillStyle = `rgba(255,130,50,${0.08 + gl * 0.10})`; ctx.beginPath(); ctx.arc(o.x, o.y - 5, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#33262a'; ctx.fillRect(o.x - 6, o.y - 7, 12, 6); ctx.fillRect(o.x - 4, o.y - 10, 8, 3);
+    ctx.fillStyle = `rgba(255,${150 + ((gl * 60) | 0)},60,0.95)`; ctx.fillRect(o.x - 3, o.y - 7, 2, 2); ctx.fillRect(o.x + 2, o.y - 5, 2, 2); ctx.fillRect(o.x - 1, o.y - 9, 1, 1);
+    return;
+  }
+  if (o.kind === 'telescope') {
+    // 별빛 천문대 망원경 (삼각대 + 구리 경통)
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(o.x - 7, o.y - 1, 14, 2);
+    ctx.fillStyle = '#4a5580'; ctx.fillRect(o.x - 1, o.y - 14, 2, 13);
+    ctx.fillStyle = '#3a4468'; ctx.fillRect(o.x - 5, o.y - 4, 10, 2);
+    ctx.fillStyle = '#2a3250'; ctx.fillRect(o.x - 6, o.y - 7, 2, 7); ctx.fillRect(o.x + 4, o.y - 7, 2, 7);
+    ctx.save(); ctx.translate(o.x, o.y - 19); ctx.rotate(-0.5);
+    ctx.fillStyle = '#6a4a2a'; ctx.fillRect(-9, -3, 18, 6);
+    ctx.fillStyle = '#c89a4a'; ctx.fillRect(-9, -3, 18, 2);
+    ctx.fillStyle = '#ffe9a8'; ctx.fillRect(6, -3, 3, 6);
+    ctx.fillStyle = '#4a341c'; ctx.fillRect(-11, -2, 3, 4);
+    ctx.restore();
+    return;
+  }
+  if (o.kind === 'star_lamp') {
+    // 떠 있는 별 등불
+    const bob = Math.sin(t * 2 + o.x * 0.05) * 2;
+    const tw = 0.5 + 0.5 * Math.sin(t * 3.4 + o.x * 0.09);
+    ctx.fillStyle = `rgba(180,205,255,${0.10 + tw * 0.12})`; ctx.beginPath(); ctx.arc(o.x, o.y - 16 + bob, 13 + tw * 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8f0ff'; ctx.fillRect(o.x - 1, o.y - 22 + bob, 2, 12); ctx.fillRect(o.x - 6, o.y - 17 + bob, 12, 2);
+    ctx.fillStyle = '#bcd4ff'; ctx.fillRect(o.x - 3, o.y - 20 + bob, 6, 8); ctx.fillRect(o.x - 5, o.y - 18 + bob, 10, 4);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(o.x - 2, o.y - 19 + bob, 4, 6);
+    ctx.fillStyle = '#ffe9a8'; ctx.fillRect(o.x - 1, o.y - 17 + bob, 2, 2);
+    return;
+  }
+  if (o.kind === 'moon_ripple') {
+    // 달빛 샘 위 달 그림자 + 물결
+    const r = (t * 0.5 + o.x * 0.03) % 1;
+    ctx.fillStyle = `rgba(230,244,255,${0.35 * (1 - r)})`; ctx.beginPath(); ctx.ellipse(o.x, o.y - 2, 6 + r * 9, 3 + r * 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(240,250,255,0.55)'; ctx.beginPath(); ctx.ellipse(o.x, o.y - 2, 5, 2, 0, 0, Math.PI * 2); ctx.fill();
+    return;
+  }
+  if (o.kind === 'constellation') {
+    // 별자리 문양 (별 + 이음선)
+    const tw = 0.5 + 0.5 * Math.sin(t * 2.4 + o.x * 0.07 + o.y * 0.05);
+    ctx.strokeStyle = `rgba(170,200,255,${0.25 + tw * 0.2})`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(o.x - 9, o.y - 4); ctx.lineTo(o.x - 2, o.y - 11); ctx.lineTo(o.x + 6, o.y - 7); ctx.lineTo(o.x + 9, o.y - 14); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(o.x - 2, o.y - 11); ctx.lineTo(o.x + 2, o.y - 2); ctx.stroke();
+    for (const [dx, dy, s] of [[-9, -4, 2], [-2, -11, 2], [6, -7, 2], [9, -14, 2], [2, -2, 2]]) {
+      ctx.fillStyle = `rgba(240,248,255,${0.5 + tw * 0.5})`; ctx.fillRect(o.x + dx - 1, o.y + dy - 1, s, s);
+    }
+    return;
+  }
+  if (o.kind === 'broken_sword') {
+    // 땅에 꽂힌 부서진 검
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(o.x - 7, o.y - 2, 14, 3);
+    ctx.save(); ctx.translate(o.x, o.y - 2); ctx.rotate(0.16);
+    ctx.fillStyle = '#5a6478'; ctx.fillRect(-4, -22, 4, 16);            // 칼날 아래 조각
+    ctx.fillStyle = '#9aa8c0'; ctx.fillRect(-4, -22, 1, 16);
+    ctx.fillStyle = '#8a97ae'; ctx.fillRect(1, -28, 3, 6);              // 부러진 윗조각(떠 있음)
+    ctx.fillStyle = '#b89a4a'; ctx.fillRect(-7, -9, 12, 2);            // 가드
+    ctx.fillStyle = '#4a3a24'; ctx.fillRect(-2, -7, 3, 7);             // 손잡이
+    ctx.fillStyle = '#b89a4a'; ctx.fillRect(-3, -1, 5, 2);
+    ctx.restore();
+    if (Math.sin(t * 2 + o.x) > 0.7) { ctx.fillStyle = 'rgba(170,210,255,0.7)'; ctx.fillRect(o.x - 3, o.y - 16, 2, 2); }
+    return;
+  }
+  if (o.kind === 'tomb') {
+    // 고대 석관 (비석 + 룬)
+    ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fillRect(o.x - 10, o.y - 2, 20, 3);
+    ctx.fillStyle = '#3a4052'; ctx.fillRect(o.x - 8, o.y - 16, 16, 14);
+    ctx.fillStyle = '#55607a'; ctx.fillRect(o.x - 8, o.y - 16, 16, 2); ctx.fillRect(o.x - 8, o.y - 16, 2, 14);
+    ctx.fillStyle = '#222633'; ctx.fillRect(o.x - 8, o.y - 4, 16, 2);
+    ctx.fillStyle = '#b89a4a'; ctx.fillRect(o.x - 1, o.y - 14, 2, 7); ctx.fillRect(o.x - 4, o.y - 11, 8, 2);
+    ctx.fillStyle = 'rgba(140,200,255,0.6)'; ctx.fillRect(o.x - 5, o.y - 7, 2, 2); ctx.fillRect(o.x + 3, o.y - 7, 2, 2);
+    return;
+  }
+  if (o.kind === 'blue_flame') {
+    // 푸른 성화
+    const fl = 0.5 + 0.5 * Math.sin(t * 5 + o.x * 0.2 + o.y * 0.1);
+    ctx.fillStyle = `rgba(110,190,255,${0.12 + fl * 0.12})`; ctx.beginPath(); ctx.arc(o.x, o.y - 12, 18 + fl * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(o.x - 6, o.y - 1, 12, 2);
+    ctx.fillStyle = '#3a4052'; ctx.fillRect(o.x - 5, o.y - 5, 10, 4); ctx.fillStyle = '#55607a'; ctx.fillRect(o.x - 5, o.y - 5, 10, 1);
+    ctx.fillStyle = '#4aa8ff'; ctx.fillRect(o.x - 4, o.y - 16 - Math.round(fl * 2), 8, 11);
+    ctx.fillStyle = '#9fd8ff'; ctx.fillRect(o.x - 2, o.y - 18 - Math.round(fl * 2), 4, 9);
+    ctx.fillStyle = '#f0faff'; ctx.fillRect(o.x - 1, o.y - 16 - Math.round(fl * 2), 2, 4);
+    return;
+  }
+  if (o.kind === 'crest') {
+    // 바닥에 새겨진 황금 문장 (방패 + 검)
+    const gl = 0.5 + 0.5 * Math.sin(t * 1.8 + o.x * 0.05);
+    ctx.fillStyle = `rgba(255,215,120,${0.10 + gl * 0.12})`; ctx.beginPath(); ctx.ellipse(o.x, o.y - 4, 13, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#b89a4a'; ctx.beginPath(); ctx.moveTo(o.x - 7, o.y - 11); ctx.lineTo(o.x + 7, o.y - 11); ctx.lineTo(o.x + 7, o.y - 4); ctx.lineTo(o.x, o.y + 1); ctx.lineTo(o.x - 7, o.y - 4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2a2f3e'; ctx.fillRect(o.x - 1, o.y - 10, 2, 8); ctx.fillRect(o.x - 4, o.y - 7, 8, 1);
+    ctx.fillStyle = '#ffe9a8'; ctx.fillRect(o.x - 5, o.y - 10, 2, 2);
     return;
   }
 }
@@ -724,16 +1319,28 @@ export function renderOverworld(R, g) {
   // 테마별 빛줄기 · 반딧불 · 바람결
   drawThemeOverlay(ctx, zone, g.cam, t);
 
-  // 출구 화살표
+  // 출구 화살표 (?v=5: 좌·우 가장자리뿐 아니라 북쪽·남쪽 출구도 표시 + 잠긴 출구는 흐린 색)
   for (const o of zone.objects) {
     if (o.type !== 'exit') continue;
-    const left = o.x <= 4;
-    const ax = left ? 12 : mapWidth(zone) - 16;
-    const ay = o.y + 2;
+    const zw = mapWidth(zone), zh = mapHeight(zone);
+    const left = o.x <= 4, right = o.x + o.w >= zw - 4;
+    const locked = !!(o.need && !g.state.flags[o.need]);
     const bob = Math.round(Math.sin(t * 4) * 1.5);
-    ctx.fillStyle = '#ffe14a';
-    if (left) { ctx.fillRect(ax - 3 - bob, ay + 2, 8, 2); ctx.fillRect(ax - 4 - bob, ay + 4, 2, 2); ctx.fillRect(ax - 3 - bob, ay + 3, 2, 4); }
-    else { ctx.fillRect(ax + 3 + bob, ay + 2, 8, 2); ctx.fillRect(ax + 10 + bob, ay + 4, 2, 2); ctx.fillRect(ax + 9 + bob, ay + 3, 2, 4); }
+    ctx.fillStyle = locked ? '#7a7a92' : '#ffe14a';
+    if (left || right) {
+      const ax = left ? 12 : zw - 16;
+      const ay = o.y + 2;
+      if (left) { ctx.fillRect(ax - 3 - bob, ay + 2, 8, 2); ctx.fillRect(ax - 4 - bob, ay + 4, 2, 2); ctx.fillRect(ax - 3 - bob, ay + 3, 2, 4); }
+      else { ctx.fillRect(ax + 3 + bob, ay + 2, 8, 2); ctx.fillRect(ax + 10 + bob, ay + 4, 2, 2); ctx.fillRect(ax + 9 + bob, ay + 3, 2, 4); }
+    } else if (o.y <= 4) {
+      // 북쪽 출구 — 위쪽 화살표
+      const ax = o.x + o.w / 2, ay = 14;
+      ctx.fillRect(ax - 1, ay + 2 - bob, 2, 8); ctx.fillRect(ax - 2, ay + 2 - bob, 4, 2); ctx.fillRect(ax - 3, ay + 3 - bob, 2, 2); ctx.fillRect(ax + 1, ay + 3 - bob, 2, 2);
+    } else if (o.y + o.h >= zh - 4) {
+      // 남쪽 출구 — 아래쪽 화살표
+      const ax = o.x + o.w / 2, ay = zh - 24;
+      ctx.fillRect(ax - 1, ay + 4 + bob, 2, 8); ctx.fillRect(ax - 2, ay + 10 + bob, 4, 2); ctx.fillRect(ax - 3, ay + 9 + bob, 2, 2); ctx.fillRect(ax + 1, ay + 9 + bob, 2, 2);
+    }
   }
   ctx.restore();
 

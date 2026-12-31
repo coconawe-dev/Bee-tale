@@ -2,7 +2,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=5`;
 const OUT = '/workspace/render-local/beetale-extra';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -157,7 +157,7 @@ await ev(() => { __beetale.state.char = 'knit'; __beetale.applyCharStats(__beeta
 
 // ════════════ 3) 맵 5개 구역 스크린샷 (꿀벌 테마 제거 확인) ════════════
 const zoneInfo = await ev(() => Object.keys(__beetale.zone ? { a: 1 } : null));
-const ZONES5 = ['flower_field', 'honey_corridor', 'hive_village', 'vigilance_hall', 'throne'];
+const ZONES5 = ['flower_field', 'honey_corridor', 'hive_village', 'vigilance_hall', 'throne', 'misty_marsh', 'frost_cavern', 'ember_rift', 'star_observatory', 'knight_sanctum'];
 for (const z of ZONES5) {
   await ev((zid) => { __beetale.debugTeleport(zid, 24, 240, 'down'); const sp = __beetale.zone.spawn; __beetale.player.x = sp.x; __beetale.player.y = sp.y; __beetale.roamers = []; __beetale.zoneBannerT = 0; __beetale.updateCamera(); }, z);
   await sleep(260);
@@ -169,7 +169,8 @@ for (const z of ZONES5) {
   await page.screenshot({ path: `${OUT}/04-map-${z}.png` });
   // 스폰 지점에서 이동 가능 확인 (실제 이동)
   const s0 = await ev(() => ({ x: __beetale.player.x, y: __beetale.player.y }));
-  await page.keyboard.down('ArrowDown'); await sleep(180); await page.keyboard.up('ArrowDown'); await sleep(60);
+  const moveKey = z === 'flower_field' ? 'ArrowDown' : (s0.y > 300 ? 'ArrowUp' : 'ArrowDown');
+  await page.keyboard.down(moveKey); await sleep(180); await page.keyboard.up(moveKey); await sleep(60);
   const s1 = await ev(() => ({ x: __beetale.player.x, y: __beetale.player.y }));
   check(Math.hypot(s1.x - s0.x, s1.y - s0.y) > 3, `구역 ${z}: 조작으로 실제 이동 확인 (${s0.x.toFixed(0)},${s0.y.toFixed(0)} → ${s1.x.toFixed(0)},${s1.y.toFixed(0)})`);
 }
@@ -182,7 +183,7 @@ await sleep(200);
 await toMenu();
 // 불살 엔딩 전 잠금 상태 확인
 check(await ev(() => __beetale.state.extraUnlocked === false && __beetale.state.cleared === false), '엔딩 클리어 전에는 도전 단계 잠금 상태');
-// ?v=4 Bee 자비 해금 조건(4종 ACT · 누적 6회 · 8턴 버티기)을 테스트 하네스에서 충족시킨다 (실제 진행 검증은 qa/story.mjs 담당)
+// ?v=5 Bee 자비 해금 조건(4종 ACT · 누적 6회 · 8턴 버티기)을 테스트 하네스에서 충족시킨다 (실제 진행 검증은 qa/story.mjs 담당)
 await ev(() => { const bt = __beetale.battle; bt.actFlags = { talk: true, calm: true, respect: true, praise: true }; bt.acted = { talk: 2, calm: 2, respect: 1, praise: 1 }; bt.turn = Math.max(bt.turn, 8); bt.spareable = true; });
 await ev(() => { __beetale.battle.cmdIdx = 3; });
 await press('z', 90);
@@ -227,6 +228,8 @@ await press('ArrowUp', 90);
 await ev(() => { __beetale.state.hp = 1; __beetale.state.items = {}; });
 await press('z', 250);
 check(await ev(() => __beetale.mode === 'battle' && __beetale.battle.enemyId === 'queen_bee'), '1단계 진입 → 여왕 Bee 전투');
+const bossHp1 = await ev(() => { const b = __beetale.battle; return { name: b.enemy.name, hp: b.hp, maxHp: b.maxHp }; });
+check(bossHp1.maxHp === 340 && bossHp1.hp === 340, `?v=5 여왕 Bee 최대 체력 상향 확인: HP ${bossHp1.hp}/${bossHp1.maxHp} (이전 130 → 340)`);
 const pre1 = await ev(() => { const b = __beetale.battle; return { hp: b.player.hp, maxHp: b.player.maxHp, items: b.player.items, maxItems: b.items ? null : null }; });
 const st1 = await ev(() => __beetale.state.items);
 check(pre1.hp === pre1.maxHp, `도전 진입 전 HP 전체 회복 (${pre1.hp}/${pre1.maxHp})`);
@@ -253,8 +256,11 @@ for (let turn = 0; turn < 5; turn++) {
 check(qSeq.join(',') === 'queen_cross,queen_ring,queen_slam,queen_beam,queen_fan', `여왕 Bee 스킬 5종 순환: ${qSeq.join(' → ')}`);
 // 격파 (LV1 기본 능력치로 4턴 내외)
 let guard = 0;
-while (await ev(() => __beetale.mode === 'battle') && guard++ < 12) await fightOnce();
-check(await ev(() => __beetale.mode === 'extra'), '여왕 Bee 격파 → 도전 단계 선택 화면 복귀');
+const hpTrack1 = [];
+while (await ev(() => __beetale.mode === 'battle') && guard++ < 30) { await fightOnce(); hpTrack1.push(await ev(() => __beetale.battle ? { hp: __beetale.battle.hp, maxHp: __beetale.battle.maxHp } : null)); }
+check(await ev(() => __beetale.mode === 'extra'), `여왕 Bee 격파 → 도전 단계 선택 화면 복귀 (격파까지 FIGHT ${guard - 1}턴, HP 340→0)`);
+const lastHit1 = hpTrack1.filter(Boolean);
+check(lastHit1.length >= 8 && lastHit1.every((h) => h.hp >= 0 && h.hp <= h.maxHp && Number.isInteger(Math.round(h.hp))), `여왕 Bee 전투 중 HP 표기 유효 (${lastHit1.map((h) => h.hp).slice(0, 4).join('→')}…→ ${lastHit1.length ? lastHit1[lastHit1.length - 1].hp : '-'}) · 총 ${lastHit1.length}회 피해`);
 let after1 = await ev(() => ({ flags: __beetale.state.flags, prog: __beetale.state.extraProgress, list: __beetale.ui.extraList.map((it) => ({ s: it.stage, u: it.unlocked, c: it.cleared })), idx: __beetale.ui.extraIdx, saved: JSON.parse(localStorage.getItem('beetale_save_v1') || '{}') }));
 check(after1.flags.extra1_cleared === true && after1.prog === 1, '1단계 클리어 플래그 + extraProgress 1');
 check(after1.list[1].u === true && after1.list[2].u === false && after1.idx === 1, '1단계 클리어 → 2단계 해금 (3단계는 잠김), 커서 2단계로 이동');
@@ -265,6 +271,8 @@ await page.screenshot({ path: `${OUT}/11-extra-select-stage2-unlocked.png` });
 // ════════════ 7) 도전 2단계 — BEE game의 신 (자비 루트) ════════════
 await press('z', 250);
 check(await ev(() => __beetale.mode === 'battle' && __beetale.battle.enemyId === 'bee_god'), '2단계 진입 → BEE game의 신 전투');
+const bossHp2 = await ev(() => { const b = __beetale.battle; return { name: b.enemy.name, hp: b.hp, maxHp: b.maxHp }; });
+check(bossHp2.maxHp === 500 && bossHp2.hp === 500, `?v=5 BEE game의 신 최대 체력 상향 확인: HP ${bossHp2.hp}/${bossHp2.maxHp} (이전 190 → 500)`);
 await sleep(400);
 await page.screenshot({ path: `${OUT}/20-god-intro.png` });
 await toMenu();
@@ -306,6 +314,8 @@ await page.screenshot({ path: `${OUT}/22-extra-select-stage3-unlocked.png` });
 // ════════════ 8) 도전 3단계 — 인피니티 + Bee (최종 · 격파 루트) ════════════
 await press('z', 250);
 check(await ev(() => __beetale.mode === 'battle' && __beetale.battle.enemyId === 'infinity_bee'), '3단계 진입 → 인피니티 + Bee 전투');
+const bossHp3 = await ev(() => { const b = __beetale.battle; return { name: b.enemy.name, hp: b.hp, maxHp: b.maxHp }; });
+check(bossHp3.maxHp === 680 && bossHp3.hp === 680, `?v=5 인피니티 + Bee 최대 체력 상향 확인: HP ${bossHp3.hp}/${bossHp3.maxHp} (이전 250 → 680)`);
 await sleep(400);
 await page.screenshot({ path: `${OUT}/30-infinity-intro.png` });
 await toMenu();
@@ -327,7 +337,9 @@ for (let turn = 0; turn < 6; turn++) {
 }
 check(iSeq.join(',') === 'inf_figure8,inf_lightning,inf_spiral,inf_grand,inf_swarm,inf_bigbang', `인피니티 + Bee 스킬 6종 순환: ${iSeq.join(' → ')}`);
 guard = 0;
-while (await ev(() => __beetale.mode === 'battle') && guard++ < 20) await fightOnce();
+const hpTrack3 = [];
+while (await ev(() => __beetale.mode === 'battle') && guard++ < 50) { await fightOnce(); hpTrack3.push(await ev(() => __beetale.battle ? { hp: __beetale.battle.hp, maxHp: __beetale.battle.maxHp } : null)); }
+check(guard - 1 >= 10, `인피니티 + Bee 격파까지 FIGHT ${guard - 1}턴 (묵직한 장기전 · HP 680→0, 턴마다 피해 ${hpTrack3.filter(Boolean).slice(0, 3).map((h) => h.hp).join('→')}…)`);
 const champ = await ev(() => ({ mode: __beetale.mode, type: __beetale.ending && __beetale.ending.type, title: __beetale.ending && __beetale.ending.title, flags: __beetale.state.flags, prog: __beetale.state.extraProgress, saved: JSON.parse(localStorage.getItem('beetale_save_v1') || '{}') }));
 check(champ.mode === 'ending' && champ.type === 'extra' && champ.title.includes('완전 정복'), `3단계 격파 → 완전 정복 축하 엔딩 (${champ.title})`);
 check(champ.flags.extra3_cleared === true && champ.flags.extra_champion === true && champ.prog === 3 && champ.saved.extraProgress === 3 && champ.saved.flags.extra_champion === true, '3단계 클리어 → 완전 정복 플래그·진행도 3 저장');

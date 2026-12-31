@@ -1,8 +1,8 @@
 // Bee-tale 전투 상태 머신 (순수 모듈 — 렌더/오디오 없이 동작, Node 테스트 가능)
 import {
   ENEMIES, ITEMS, HEART_SPEED, HEART_R, INVULN_TIME, DODGE_CY, EXP_TABLE, statsForLv, statsForChar, charFor, BOX,
-} from './config.js?v=4';
-import { PATTERNS, NON_HAZARD, advanceTimed, timedExpired } from './patterns.js?v=4';
+} from './config.js?v=5';
+import { PATTERNS, NON_HAZARD, advanceTimed, timedExpired } from './patterns.js?v=5';
 
 export const COMMANDS = ['fight', 'act', 'item', 'mercy'];
 

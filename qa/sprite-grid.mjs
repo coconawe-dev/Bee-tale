@@ -6,7 +6,7 @@ import path from 'node:path';
 const PORT = process.env.QA_PORT || 8891;
 const OUT = process.env.OUT_DIR || '/workspace/render-local/beetale-hero';
 fs.mkdirSync(OUT, { recursive: true });
-const V = process.env.QA_V || '4';
+const V = process.env.QA_V || '5';
 
 const html = `<!DOCTYPE html><html><body style="margin:0;background:#cfc6b4">
 <canvas id="c" width="2000" height="1300"></canvas>

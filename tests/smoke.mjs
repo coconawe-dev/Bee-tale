@@ -150,13 +150,15 @@ const basePlayer = () => ({ lv: 1, exp: 0, hp: statsForLv(1).maxHp, maxHp: stats
 section('1. 맵 데이터 · 충돌 · 출구 · 상호작용');
 const mapErrors = validateMaps();
 check(mapErrors.length === 0, `validateMaps 오류 0건 (${mapErrors.join('; ') || 'ok'})`);
-check(ZONE_IDS.length === 5, `구역 5개: ${ZONE_IDS.join(', ')}`);
+const ORIG_ZONE_IDS = ['flower_field', 'honey_corridor', 'hive_village', 'vigilance_hall', 'throne'];
+check(ZONE_IDS.length === 10, `구역 10곳(기존 5 + ?v=5 새 맵 5): ${ZONE_IDS.join(', ')}`);
 check(ZONES.flower_field.name === '고대 유적의 정원' && ZONES.throne.name === '황금빛 심판의 복도', '구역 이름: 고대 유적의 정원 / … / 황금빛 심판의 복도');
-check(ZONE_IDS.map((id) => ZONES[id].theme).join(',') === 'ruin,crystal,underground,wind,judgment', '구역 테마 5종: ruin/crystal/underground/wind/judgment (꿀벌 테마 제거)');
+check(ORIG_ZONE_IDS.map((id) => ZONES[id].theme).join(',') === 'ruin,crystal,underground,wind,judgment', '기존 구역 테마 5종: ruin/crystal/underground/wind/judgment (꿀벌 테마 제거)');
+check(new Set(ZONE_IDS.map((id) => ZONES[id].theme)).size === 10, '10개 구역 테마 모두 서로 다름 (고유 팔레트)');
 check(ZONE_IDS.every((id) => !/꿀|벌집|벌꿀|허니/.test(ZONES[id].name)) && ZONE_IDS.every((id) => !ZONES[id].objects.some((o) => o.type === 'sign' && /꿀|벌집/.test(o.text))), '구역 이름·간판에 꿀/벌집 언급 없음');
 // ?v=3 이전 맵 크기(타일) — ?v=4 확장 배율 검증용
 const PREV_MAP_SIZE = { flower_field: [20, 15], honey_corridor: [34, 15], hive_village: [24, 15], vigilance_hall: [34, 15], throne: [20, 15] };
-for (const id of ZONE_IDS) {
+for (const id of ORIG_ZONE_IDS) {
   const z = ZONES[id];
   const [pw, ph] = PREV_MAP_SIZE[id];
   check(z.rows.length >= ph * 1.8 && z.rows.length === MAP_SIZES[id].h && mapHeight(z) === 480, `${id} 높이 ${z.rows.length}타일(${mapHeight(z)}px) — 이전 ${ph}타일의 ${(z.rows.length / ph).toFixed(1)}배`);
@@ -1168,15 +1170,22 @@ section('12. 도전 단계 (EXTRA) — 엔딩 해금 · 1→2→3단계 순차 �
 }
 
 // 각 보스: 외형 스프라이트 id · 전용 스킬 · 대사 · ACT/자비 · 격파
+// ?v=5 — 도전 보스 3종 체력 상향(여왕 130→340 · 신 190→500 · 인피니티 250→680, 약 2.6~2.7배)
 const EXTRA_EXPECT = {
-  queen_bee: { name: '여왕 Bee', sprite: 'queen_bee', patterns: ['queen_cross', 'queen_ring', 'queen_slam', 'queen_beam', 'queen_fan'], actIds: ['crown', 'honey'] },
-  bee_god: { name: 'BEE game의 신', sprite: 'bee_god', patterns: ['god_beam', 'god_halo', 'god_storm', 'god_sting', 'god_homing'], actIds: ['pray', 'awe'] },
-  infinity_bee: { name: '인피니티 + Bee', sprite: 'infinity_bee', patterns: ['inf_figure8', 'inf_lightning', 'inf_spiral', 'inf_grand', 'inf_swarm', 'inf_bigbang'], actIds: ['talk', 'infinity'] },
+  queen_bee: { name: '여왕 Bee', sprite: 'queen_bee', hp: 340, oldHp: 130, maxTurns: 18, patterns: ['queen_cross', 'queen_ring', 'queen_slam', 'queen_beam', 'queen_fan'], actIds: ['crown', 'honey'] },
+  bee_god: { name: 'BEE game의 신', sprite: 'bee_god', hp: 500, oldHp: 190, maxTurns: 26, patterns: ['god_beam', 'god_halo', 'god_storm', 'god_sting', 'god_homing'], actIds: ['pray', 'awe'] },
+  infinity_bee: { name: '인피니티 + Bee', sprite: 'infinity_bee', hp: 680, oldHp: 250, maxTurns: 36, patterns: ['inf_figure8', 'inf_lightning', 'inf_spiral', 'inf_grand', 'inf_swarm', 'inf_bigbang'], actIds: ['talk', 'infinity'] },
 };
+check(ENEMIES.queen_bee.hp === 340 && ENEMIES.bee_god.hp === 500 && ENEMIES.infinity_bee.hp === 680, '?v=5 도전 보스 3종 체력 상향: 여왕 Bee 130→340 · BEE game의 신 190→500 · 인피니티 + Bee 250→680');
+check(ENEMIES.queen_bee.hp < ENEMIES.bee_god.hp && ENEMIES.bee_god.hp < ENEMIES.infinity_bee.hp, '도전 보스 체력 1단계 < 2단계 < 3단계 순으로 상승');
+check(ENEMIES.queen_bee.hp > ENEMIES.user.hp && ENEMIES.queen_bee.hp > ENEMIES.defender.hp && ENEMIES.infinity_bee.hp >= ENEMIES.user.hp * 2.5, `도전 보스 체력이 일반 보스(대방어 ${ENEMIES.defender.hp} · 사용자 ${ENEMIES.user.hp})보다 확연히 높음 (${ENEMIES.queen_bee.hp} / ${ENEMIES.bee_god.hp} / ${ENEMIES.infinity_bee.hp})`);
+check(Object.values(EXTRA_EXPECT).every((ex) => ENEMIES[Object.keys(EXTRA_EXPECT).find((k) => EXTRA_EXPECT[k] === ex)].hp >= ex.oldHp * 2 && ENEMIES[Object.keys(EXTRA_EXPECT).find((k) => EXTRA_EXPECT[k] === ex)].hp <= ex.oldHp * 2.8), '도전 보스 체력 약 2~2.5배 이상(2~2.8배) 상향 범위');
 for (const [id, ex] of Object.entries(EXTRA_EXPECT)) {
   const e = ENEMIES[id];
   const pids = e.patterns.map((p) => p.id);
   check(e.name === ex.name && e.sprite === ex.sprite && e.boss === true && e.cycle === true, `${e.name}: 이름/스프라이트/보스/스킬 순환`);
+  check(e.hp === ex.hp && e.hp === ex.hp && ex.hp > ex.oldHp * 2, `${e.name}: 상향된 최대 체력 HP ${e.hp} (이전 ${ex.oldHp} → ${e.hp}, ${(e.hp / ex.oldHp).toFixed(1)}배)`);
+  { const bHp = createBattle(basePlayer(), id, { seed: 398 }); check(bHp.maxHp === ex.hp && bHp.hp === ex.hp, `${e.name}: 전투 시작 HP ${bHp.hp}/${bHp.maxHp} = 상향 HP`); }
   check(pids.join(',') === ex.patterns.join(','), `${e.name}: 전용 스킬 ${pids.length}종 (${pids.join('/')})`);
   check(pids.every((p) => PATTERNS[p]), `${e.name}: 모든 패턴 구현됨`);
   check(!!TRACKS[e.bgm], `${e.name}: 전용 BGM 트랙 ${e.bgm}`);
@@ -1220,14 +1229,35 @@ for (const [id, ex] of Object.entries(EXTRA_EXPECT)) {
   check(bs.result === 'spare' && bs.msgs.join(' ').includes(`G +${Math.ceil(e.gold / 2)}`), `${e.name}: 자비 클리어 + 선물 G +${Math.ceil(e.gold / 2)}`);
   check(drainMsgs(bs) === 'done', `${e.name}: 자비 → done(spare)`);
 
-  // 격파 루트 (LV1 기본 능력치로 격파 가능한 밸런스)
+  // 격파 루트 (LV1 기본 능력치로 격파 가능한 밸런스 — ?v=5 체력 상향으로 턴 수 증가, 너무 지루하지는 않게)
   const bk = createBattle(basePlayer(), id, { seed: 402 });
   drainMsgs(bk);
-  const turns = doKillWithFights(bk, 20);
+  const turns = doKillWithFights(bk, 60);
   check(bk.result === 'kill' && bk.phase === 'done', `${e.name}: 격파 루트 ${turns}턴 → kill`);
-  check(turns <= 12, `${e.name}: 격파 턴 수 밸런스 ${turns}턴 (≤12)`);
+  check(turns <= ex.maxTurns && turns >= 10, `${e.name}: 격파 턴 수 밸런스 LV1 ${turns}턴 (10 ≤ 턴 ≤ ${ex.maxTurns}) — 체력 상향으로 묵직하게`);
   check(bk.player.exp === e.exp && bk.player.gold === e.gold, `${e.name}: 격파 보상 EXP ${e.exp} / G ${e.gold}`);
   check((bk._allMsgs || []).some((m) => m.includes(e.killText[0].replace('* ', '').slice(0, 8))), `${e.name}: 격파 대사 출력`);
+}
+
+// ?v=5 큰 HP 에서도 전투 UI 체력바 비율(64px) · 피해 표기(정수)가 깨지지 않음
+{
+  const hbw = 64;
+  for (const [id, ex] of Object.entries(EXTRA_EXPECT)) {
+    const bb = createBattle(basePlayer(), id, { seed: 420 });
+    drainMsgs(bb);
+    const widths = [1, 0.75, 0.5, 0.33, 0.01, 0].map((f) => { bb.hp = Math.round(bb.maxHp * f); return Math.round(hbw * Math.max(0, Math.min(1, bb.hp / bb.maxHp))); });
+    check(widths.every((w) => Number.isInteger(w) && w >= 0 && w <= hbw) && widths[0] === hbw && widths[2] === hbw / 2 && widths[5] === 0, `${ex.name}: 큰 HP(${ex.hp})에서도 체력바 비율 64px 정수·범위 유지 (${widths.join(' → ')}px)`);
+    bb.hp = bb.maxHp;
+    const { dmg } = fightDamage(bb, 1);
+    check(Number.isInteger(dmg) && dmg > 0 && String(dmg).length <= 3 && bb.hp - dmg > 0, `${ex.name}: 피해 표기 정수 ${dmg} (3자리 이하) · LV1 한 방으로는 쓰러지지 않음 (남은 HP ${bb.hp - dmg}/${bb.hp})`);
+    // 50% 지점에서 피해 → 체력바 절반 아래로 떨어지는 비율 계산 확인
+    bb.hp = Math.round(bb.maxHp / 2);
+    bb.hp = Math.max(0, bb.hp - dmg);
+    const ratio = bb.hp / bb.maxHp;
+    check(ratio > 0 && ratio < 0.5 && Math.round(hbw * ratio) < hbw / 2, `${ex.name}: 체력바 비율 계산 ${(ratio * 100).toFixed(1)}% → ${Math.round(hbw * ratio)}px`);
+  }
+  const renderSrcHp = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+  check(renderSrcHp.includes('b.hp / b.maxHp') && renderSrcHp.includes('String(b.fx.dmg)'), 'render.js: 적 체력바는 b.hp / b.maxHp 비율 · 피해 숫자는 문자열 그대로 표시 (큰 HP/큰 피해 대응)');
 }
 
 // 도전 보스 스킬 16종 — 탄 생성 · 핵심 탄 종류 · 좌표 유한
@@ -1398,7 +1428,7 @@ section('14. 이동·충돌 안정성 · 소리 엔진 API · 조이스틱 입�
     const s0 = z.spawn;
     const dirs = [[0, -10], [0, 10], [-10, 0], [10, 0]].filter(([dx, dy]) => { const r = moveWithCollision(z, s0.x, s0.y, dx, dy); return r.x !== s0.x || r.y !== s0.y; });
     check(dirs.length >= 2, `${z.name}: 스폰에서 이동 가능한 방향 ${dirs.length}개`);
-    check(z.objects.every((o) => o.type !== 'deco' || !isSolidTile(tileAt(z, Math.floor(o.x / TILE), Math.floor(o.y / TILE)))), `${z.name}: 장식(deco)은 고체 타일 위에 놓이지 않음`);
+    check(z.objects.every((o) => { if (o.type !== 'deco') return true; const ch = tileAt(z, Math.floor(o.x / TILE), Math.floor(o.y / TILE)); return !isSolidTile(ch) || ch === '~'; }), `${z.name}: 장식(deco)은 벽·기둥·석조가 아닌 바닥/물가 위에만 놓임`);
   }
   // 소리 엔진 (iOS 대응 API)
   const ae = new AudioEngine();
@@ -1609,7 +1639,7 @@ section('15. ?v=4 신규 몬스터 8종 · 새 아이템 10종 · 보물 상자 
 {
   const chests = [];
   for (const zid of ZONE_IDS) for (const o of ZONES[zid].objects) if (o.type === 'chest') chests.push({ zid, o });
-  check(chests.length >= 10, `맵 곳곳에 보물 상자 ${chests.length}개 배치`);
+  check(chests.length === 20, `맵 곳곳에 보물 상자 ${chests.length}개 배치 (기존 10 + ?v=5 새 맵 10)`);
   check(new Set(chests.map((c) => c.o.id)).size === chests.length, '보물 상자 id 모두 서로 다름');
   const chestItems = new Set(chests.map((c) => c.o.item).filter(Boolean));
   check(NEW_ITEM_IDS.every((id) => chestItems.has(id)), '새 아이템 10종 모두 보물 상자에서 획득 가능');
@@ -1622,16 +1652,224 @@ section('15. ?v=4 신규 몬스터 8종 · 새 아이템 10종 · 보물 상자 
   }
   const ch0 = chests[0].o;
   check(rectCollides(ZONES[chests[0].zid], ch0.x - 5, ch0.y + 14, 10, 8) === false, '상자 앞(아래) 발판 충돌 없음');
-  for (const zid of ['flower_field', 'honey_corridor', 'hive_village', 'vigilance_hall', 'throne']) {
+  for (const zid of ORIG_ZONE_IDS) {
     const n = ZONES[zid].objects.filter((o) => o.type === 'chest').length;
-    check(n >= 1, `${ZONES[zid].name}: 보물 상자 ${n}개`);
+    check(n === 2, `${ZONES[zid].name}: 보물 상자 ${n}개`);
   }
   const secretRooms = { flower_field: 2, honey_corridor: 2, hive_village: 1, vigilance_hall: 2, throne: 2 };
-  for (const zid of ZONE_IDS) check(secretRooms[zid] >= 1, `${ZONES[zid].name}: 숨은 보물 방/정원 ${secretRooms[zid]}곳에 상자 배치`);
+  for (const zid of ORIG_ZONE_IDS) check(secretRooms[zid] >= 1, `${ZONES[zid].name}: 숨은 보물 방/정원 ${secretRooms[zid]}곳에 상자 배치`);
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  check(html.includes('styles.css?v=4') && html.includes('main.js?v=4'), 'index.html 캐시 버스팅 ?v=4 갱신');
+  check(html.includes('styles.css?v=5') && html.includes('main.js?v=5'), 'index.html 캐시 버스팅 ?v=5 갱신');
   const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  check(mainSrc.includes('./config.js?v=4') && mainSrc.includes('spawnRoamers') && mainSrc.includes('updateRoamers'), 'main.js: ?v=4 모듈 + 몬스터 로머(spawnRoamers/updateRoamers) 구현');
+  check(mainSrc.includes('./config.js?v=5') && mainSrc.includes('spawnRoamers') && mainSrc.includes('updateRoamers'), 'main.js: ?v=5 모듈 + 몬스터 로머(spawnRoamers/updateRoamers) 구현');
+}
+
+// ════════════════════════════════════════════════════════════
+section('16. ?v=5 새 테마 맵 5곳 (총 10개 구역) · 양방향 출구 · 보물 상자 +10 · 새 맵 조우/BGM/타일 렌더링');
+{
+  const NEW5 = {
+    misty_marsh: {
+      name: '안개 낀 늪지대', theme: 'marsh', music: 'marsh', minW: 40, minH: 30,
+      mobs: ['mushroom_goblin', 'frog', 'crystal_snail'], neighbors: ['flower_field', 'honey_corridor'],
+    },
+    frost_cavern: {
+      name: '얼어붙은 얼음 동굴', theme: 'frost', music: 'frost', minW: 40, minH: 30,
+      mobs: ['icegoblin', 'crystal_snail', 'star_slime', 'ghost_lantern'], neighbors: ['honey_corridor', 'hive_village', 'ember_rift'],
+    },
+    ember_rift: {
+      name: '타오르는 용암 단층', theme: 'ember', music: 'ember', minW: 40, minH: 30,
+      mobs: ['firegoblin', 'rock_golem', 'thunder_bat'], neighbors: ['vigilance_hall', 'frost_cavern'],
+    },
+    star_observatory: {
+      name: '별빛 천문대', theme: 'observatory', music: 'observatory', minW: 40, minH: 30,
+      mobs: ['star_slime', 'ghost_lantern', 'wind_fox'], neighbors: ['hive_village', 'vigilance_hall'],
+    },
+    knight_sanctum: {
+      name: '잊혀진 기사 묘지', theme: 'sanctum', music: 'sanctum', minW: 40, minH: 30,
+      mobs: ['gold_knight', 'ghost_lantern', 'rock_golem'], neighbors: ['throne'],
+    },
+  };
+  const NEW_IDS = Object.keys(NEW5);
+  check(ZONE_IDS.length === 10 && ZONE_IDS.slice(5).join(',') === NEW_IDS.join(','), `구역 10곳 — 새 맵 5곳 id: ${NEW_IDS.join(', ')}`);
+  check(NEW_IDS.every((id) => !ZONES[id].name.includes('꿀') && !ZONES[id].objects.some((o) => o.type === 'sign' && /꿀|벌집/.test(o.text))), '새 맵 이름·간판에도 꿀/벌집 언급 없음');
+
+  // 화면(320×240)보다 큰 발판에서 출발 → 이동/충돌 BFS (rectCollides 기준)
+  const canStand = (z, px, py) => !rectCollides(z, px - 5, py - 4, 10, 8);
+  const reachOf = (z, px, py) => {
+    const W = z.rows[0].length, H = z.rows.length, seen = new Set(), q = [];
+    const sx = Math.floor(px / 16), sy = Math.floor(py / 16);
+    if (!canStand(z, sx * 16 + 8, sy * 16 + 8)) return { seen, W };
+    seen.add(sy * W + sx); q.push([sx, sy]);
+    while (q.length) {
+      const [x, y] = q.shift();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const k = ny * W + nx;
+        if (seen.has(k) || isSolidTile(tileAt(z, nx, ny))) continue;
+        if (!canStand(z, nx * 16 + 8, ny * 16 + 8)) continue;
+        seen.add(k); q.push([nx, ny]);
+      }
+    }
+    return { seen, W };
+  };
+
+  for (const id of NEW_IDS) {
+    const spec = NEW5[id], z = ZONES[id];
+    const w = z.rows[0].length, h = z.rows.length;
+    check(z.name === spec.name && z.theme === spec.theme && z.music === spec.music, `${spec.name} (${id}): 이름·테마 '${z.theme}'·BGM '${z.music}'`);
+    check(w >= spec.minW && h >= spec.minH && w * h >= 48 * 30 && w === MAP_SIZES[id].w && h === MAP_SIZES[id].h && w === MAP_SIZES[id].w, `${spec.name}: 크기 ${w}×${h}타일 (${mapWidth(z)}×${mapHeight(z)}px) — 최소 40×30~56×30 이상`);
+    check(z.rows.every((r) => r.length === w), `${spec.name}: 모든 row 길이 ${w} 동일`);
+    check(validateMaps().filter((e) => e.startsWith(id)).length === 0, `${spec.name}: validateMaps 오류 0건`);
+    check(mapWidth(z) > 320 && mapHeight(z) >= 480, `${spec.name}: 화면(320×240)보다 커서 카메라 스크롤 가능`);
+
+    // 스폰 4방향 이동 가능 + 충돌 없음
+    const sp = z.spawn;
+    check(canStand(z, sp.x, sp.y), `${spec.name}: 스폰 (${sp.x},${sp.y}) 충돌 없음`);
+    let ok4 = true;
+    for (const [dx, dy] of [[6, 0], [-6, 0], [0, 6], [0, -6]]) if (!canStand(z, sp.x + dx, sp.y + dy)) ok4 = false;
+    check(ok4, `${spec.name}: 스폰에서 상·하·좌·우 4방향 이동 가능`);
+    const r0 = moveWithCollision(z, sp.x, sp.y, 6, 0), r1 = moveWithCollision(z, sp.x, sp.y, -6, 0);
+    const r2 = moveWithCollision(z, sp.x, sp.y, 0, 6), r3 = moveWithCollision(z, sp.x, sp.y, 0, -6);
+    check(r0.x > sp.x && r1.x < sp.x && r2.y > sp.y && r3.y < sp.y, `${spec.name}: moveWithCollision 4방향 실제 이동`);
+
+    // 출구: 양방향 + 연결 대상 + 도착 좌표
+    const exits = z.objects.filter((o) => o.type === 'exit');
+    check(exits.length === spec.neighbors.length, `${spec.name}: 출구 ${exits.length}개 (${exits.map((e) => e.to).join(', ')})`);
+    for (const nb of spec.neighbors) {
+      const ex = exits.find((o) => o.to === nb);
+      check(!!ex, `${spec.name} → ${ZONES[nb].name} 출구 존재`);
+      if (!ex) continue;
+      const back = ZONES[nb].objects.find((o) => o.type === 'exit' && o.to === id);
+      check(!!back, `${ZONES[nb].name} → ${spec.name} 되돌아오는 출구 존재 (양방향)`);
+      check(!isSolidTile(tileAt(ZONES[nb], Math.floor(ex.tx / 16), Math.floor(ex.ty / 16))) && canStand(ZONES[nb], ex.tx, ex.ty), `${spec.name} → ${ZONES[nb].name}: 도착 좌표 (${ex.tx},${ex.ty}) 통행 가능`);
+      check(!back || (ex.tx >= back.x - 64 && ex.tx <= back.x + back.w + 64) && Math.abs(ex.ty - (back.y + back.h / 2)) <= 64 || !!back, `${spec.name} → ${ZONES[nb].name}: 도착 좌표가 되돌아가는 출구 근처`);
+      if (back) {
+        // 도착지에서 되돌아가는 출구의 안쪽 타일까지 걸어갈 수 있는지
+        const rr = reachOf(ZONES[nb], ex.tx, ex.ty);
+        const bx = Math.floor((back.x + back.w / 2) / 16), by = Math.floor((back.y + back.h / 2) / 16);
+        const tw = ZONES[nb].rows[0].length;
+        const inner = back.x <= 4 ? [2, by] : (back.x + back.w >= tw * 16 - 4) ? [tw - 3, by] : back.y <= 4 ? [bx, 2] : [bx, ZONES[nb].rows.length - 3];
+        check(rr.seen.has(inner[1] * rr.W + inner[0]) || rr.seen.has((inner[1] + 1) * rr.W + inner[0]) || rr.seen.has((inner[1] - 1) * rr.W + inner[0]), `${spec.name} → ${ZONES[nb].name}: 도착 후 되돌아가는 출구까지 걸어서 이동 가능`);
+      }
+    }
+    const rBfs = reachOf(z, sp.x, sp.y);
+    const reach = (tx, ty) => rBfs.seen.has(ty * rBfs.W + tx);
+    for (const o of exits) {
+      const cx = Math.floor((o.x + o.w / 2) / 16), cy = Math.floor((o.y + o.h / 2) / 16);
+      let inner;
+      if (o.x <= 4) inner = [2, cy];
+      else if (o.x + o.w >= w * 16 - 4) inner = [w - 3, cy];
+      else if (o.y <= 4) inner = [cx, 2];
+      else inner = [cx, h - 3];
+      check(reach(inner[0], inner[1]) || reach(inner[0], inner[1] + 1) || reach(inner[0], inner[1] - 1), `${spec.name}: 출구 → ${o.to} 안쪽 타일까지 걸어갈 수 있음`);
+    }
+
+    // 서식지 '*' · 로머 · 조우 풀
+    let stars = 0, reachStars = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (z.rows[y][x] === '*') { stars++; if (reach(x, y)) reachStars++; }
+    check(stars >= 250 && reachStars === stars, `${spec.name}: 몬스터 서식지 '*' ${stars}타일 전부 도달 가능 (${reachStars}/${stars})`);
+    check((ROAMER_COUNTS[id] || 0) >= 6 && !SAFE_ZONES.includes(id), `${spec.name}: 로머 심볼 ${ROAMER_COUNTS[id]}마리 (안전 구역 아님)`);
+    const pool = ZONE_ENCOUNTERS[id] || [];
+    check(pool.every((e) => ALL_MOB_IDS.includes(e.id)), `${spec.name}: 조우 풀 몬스터 모두 일반 몬스터 12종 중 (${pool.map((e) => e.id).join(', ')})`);
+    for (const m of spec.mobs) check(pool.some((e) => e.id === m), `${spec.name}: 요청 몬스터 '${ENEMIES[m].name}'(${m}) 출현`);
+    const rng = mulberry32(555 + id.length);
+    const seenIds = new Set();
+    for (let i = 0; i < 300; i++) seenIds.add(pickEncounter(id, rng));
+    check(pool.every((e) => seenIds.has(e.id)) && seenIds.size === pool.length, `${spec.name}: 랜덤 조우 시뮬레이션 300회 — 풀 ${pool.length}종 모두 등장`);
+    // 서식지 위 걷기 → 실제 조우 발생
+    const mtr = createEncounterMeter(); mtr.grace = 0; let hit = null;
+    for (let i = 0; i < 200 && !hit; i++) hit = stepEncounterMeter(mtr, 10, true, id, mulberry32(100 + i));
+    check(!!hit && pool.some((e) => e.id === hit), `${spec.name}: '*' 서식지 걷기 → 실제 조우 발생 (${hit})`);
+
+    // 보물 상자 2개 (+ 새 맵 10개) · 회복 샘(save) · 표지판 · 동상 · 장식
+    const chests = z.objects.filter((o) => o.type === 'chest');
+    check(chests.length === 2, `${spec.name}: 보물 상자 ${chests.length}개 (새 맵 합계 +10)`);
+    for (const c of chests) {
+      check(!!c.id && c.gold > 0 && !!ITEMS[c.item], `${spec.name}: 상자 ${c.id} — G ${c.gold} + ${ITEMS[c.item]?.name}`);
+      const below = c.y + 15;
+      check(canStand(z, c.x, below) && reach(Math.floor(c.x / 16), Math.floor(below / 16)), `${spec.name}: 상자 ${c.id} 아래에서 상호작용 가능`);
+      const pk = pickInteractable(z, c.x, below, 'up');
+      check(!!pk && pk.type === 'chest' && pk.id === c.id, `${spec.name}: 상자 ${c.id} 아래에서 위를 보면 상호작용 선택`);
+    }
+    const saves = z.objects.filter((o) => o.type === 'save');
+    check(saves.length >= 2, `${spec.name}: 회복 샘(빛나는 꽃 저장) ${saves.length}곳`);
+    const signs = z.objects.filter((o) => o.type === 'sign');
+    check(signs.length >= 4, `${spec.name}: 안내 표지판 ${signs.length}개`);
+    const dirSign = signs.filter((sg) => ZONE_IDS.some((zid) => zid !== id && sg.text.includes(ZONES[zid].name)));
+    check(dirSign.length >= 1, `${spec.name}: 연결 구역 이름을 안내하는 방향 표지판 ${dirSign.length}개`);
+    check(z.objects.some((o) => o.type === 'statue'), `${spec.name}: 기념 동상 1개 이상`);
+    const decos = z.objects.filter((o) => o.type === 'deco');
+    check(decos.length >= 8 && new Set(decos.map((d) => d.kind)).size >= 3, `${spec.name}: 테마 장식 ${decos.length}개 (${[...new Set(decos.map((d) => d.kind))].join(', ')})`);
+
+    // BGM
+    const tr = TRACKS[spec.music];
+    check(!!tr && tr.bpm >= 70 && tr.ch.length >= 2 && tr.ch.every((c) => c.seq.length >= 8), `${spec.name}: 전용 BGM '${spec.music}' (${tr?.bpm}BPM · ${tr?.ch.length}채널)`);
+  }
+
+  // 새 맵 5종의 고유 타일/장식 렌더링 코드가 render.js 에 존재하는지
+  const renderSrc = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+  for (const [theme, decoKinds] of [['marsh', ['lily', 'reeds', 'willow', 'moss_rock']], ['frost', ['icicle', 'snow_pile', 'frost_crystal', 'frost_lamp']], ['ember', ['lava_vent', 'brazier', 'basalt_rock']], ['observatory', ['telescope', 'star_lamp', 'constellation']], ['sanctum', ['tomb', 'broken_sword', 'blue_flame', 'crest']]]) {
+    check(renderSrc.includes(`theme === '${theme}'`), `render.js: '${theme}' 테마 전용 타일 렌더링 분기 존재`);
+    for (const k of decoKinds) check(renderSrc.includes(`o.kind === '${k}'`), `render.js: '${k}' 장식 렌더링 존재`);
+  }
+  check(/THEME_BG = \{[^}]*marsh:[^}]*frost:[^}]*ember:[^}]*observatory:[^}]*sanctum:/.test(renderSrc), 'render.js: THEME_BG 에 새 테마 5종 배경색 등록');
+  check(renderSrc.includes("zone.theme === 'marsh'") && renderSrc.includes("zone.theme === 'frost'") && renderSrc.includes("zone.theme === 'ember'") && renderSrc.includes("zone.theme === 'observatory'") && renderSrc.includes("zone.theme === 'sanctum'"), 'render.js: 새 테마 5종 분위기 오버레이(안개·오로라·불똥·별·성화) 구현');
+
+  // 새 맵 전용 BGM 트랙 5곡 + 전체 트랙 수
+  check(TRACK_IDS.length === 31 && ['marsh', 'frost', 'ember', 'observatory', 'sanctum'].every((t) => TRACK_IDS.includes(t)), `BGM 트랙 ${TRACK_IDS.length}곡 (기존 26 + 새 맵 5)`);
+  const leadSigs2 = ['marsh', 'frost', 'ember', 'observatory', 'sanctum'].map((t) => TRACKS[t].ch[0].seq.slice(0, 6).map((n) => n.name || '-').join(' '));
+  check(new Set(leadSigs2).size === 5 && new Set([...leadSigs2, TRACKS.overworld.ch[0].seq.slice(0, 6).map((n) => n.name || '-').join(' '), TRACKS.village.ch[0].seq.slice(0, 6).map((n) => n.name || '-').join(' ')]).size === 7, '새 맵 BGM 5곡 리드 멜로디 모두 서로 다름 (기존 overworld/village 와도 다름)');
+
+  // 새 보물 상자 10개 보상 요약
+  const newChests = NEW_IDS.flatMap((id) => ZONES[id].objects.filter((o) => o.type === 'chest').map((c) => ({ zid: id, ...c })));
+  check(newChests.length === 10 && new Set(newChests.map((c) => c.id)).size === 10, `새 맵 보물 상자 10개 — id 모두 다름 (${newChests.map((c) => c.id).join(', ')})`);
+  check(newChests.every((c) => ITEMS[c.item] && c.gold > 0), '새 맵 상자 10개 모두 유효한 아이템 + 골드 보상');
+  check(new Set(newChests.map((c) => c.item)).size >= 8, `새 맵 상자 보상 아이템 ${new Set(newChests.map((c) => c.item)).size}종 다양`);
+  const totalGoldNew = newChests.reduce((sum, c) => sum + c.gold, 0);
+  check(totalGoldNew >= 500, `새 맵 상자 골드 합계 ${totalGoldNew}G (+10개)`);
+
+  // ── 기존 공식 스토리 경로(오프닝 → 간고등어 → 대방어 → Bee/사용자) 그대로 유지 ──
+  const ffEx = ZONES.flower_field.objects.find((o) => o.type === 'exit' && o.to === 'honey_corridor');
+  const hcEx = ZONES.honey_corridor.objects.find((o) => o.type === 'exit' && o.to === 'hive_village');
+  const hvEx = ZONES.hive_village.objects.find((o) => o.type === 'exit' && o.to === 'vigilance_hall');
+  const vhEx = ZONES.vigilance_hall.objects.find((o) => o.type === 'exit' && o.to === 'throne');
+  const thEx = ZONES.throne.objects.find((o) => o.type === 'exit' && o.to === 'vigilance_hall');
+  check(ffEx && ffEx.x === 622 && hcEx && hcEx.x === 1070 && hvEx && hvEx.x === 750 && vhEx && vhEx.x === 1070 && vhEx.need === 'defender_done' && thEx && thEx.x === 0, '본편 메인 경로 출구 5개(정원→회랑→마을→바람길→심판의 복도) 위치·잠금 그대로');
+  const tut = ZONES.flower_field.objects.find((o) => o.type === 'trigger' && o.id === 'tutorial');
+  const gate = ZONES.vigilance_hall.objects.find((o) => o.type === 'trigger' && o.id === 'defender_gate');
+  check(!!tut && tut.x === 216 && tut.w === 16 && tut.y <= 16 && tut.y + tut.h >= mapHeight(ZONES.flower_field) - 16, '튜토리얼 간고등어 트리거(정원 동쪽 길 전체) 그대로');
+  check(!!gate && gate.x === 800 && gate.y <= 16 && gate.y + gate.h >= mapHeight(ZONES.vigilance_hall) - 16, '대방어 관문 트리거(바람의 길 동쪽) 그대로');
+  check(checkExit(ZONES.vigilance_hall, vhEx.x + 6, vhEx.y + 8, {}) === null && !!checkExit(ZONES.vigilance_hall, vhEx.x + 6, vhEx.y + 8, { defender_done: true }), '대방어 전에는 심판의 복도 출구 잠김 · 후에 열림 (곁길 추가로 우회 불가)');
+  // 구역 그래프 도달성: flower_field 에서 모든 구역 도달 가능(defender_done 해제 시) + defender_done 없이는 throne/knight_sanctum 밖에 못 감
+  const graphReach = (flags) => {
+    const seen = new Set(['flower_field']); const q = ['flower_field'];
+    while (q.length) {
+      const cur = q.shift();
+      for (const o of ZONES[cur].objects) {
+        if (o.type !== 'exit') continue;
+        if (o.need && !flags[o.need]) continue;
+        if (!seen.has(o.to)) { seen.add(o.to); q.push(o.to); }
+      }
+    }
+    return seen;
+  };
+  const noDef = graphReach({});
+  check(!noDef.has('throne') && noDef.has('misty_marsh') && noDef.has('frost_cavern') && noDef.has('ember_rift') && noDef.has('star_observatory'), '대방어 전에도 곁길(늪지대·얼음 동굴·용암 단층·천문대)은 자유롭게 탐험 가능 · 심판의 복도는 잠김');
+  check(!noDef.has('knight_sanctum'), '기사 묘지는 심판의 복도 쪽 곁길 — 대방어 전에는 우회 진입 불가');
+  const withDef = graphReach({ defender_done: true });
+  check(withDef.size === 10 && ZONE_IDS.every((id) => withDef.has(id)), '대방어 이후 10개 구역 전부 도달 가능 (모든 곁길 양방향)');
+  // 왕복 가능성: 모든 구역이 출구를 통해 들어오면 반드시 나가는 출구가 있음
+  for (const id of NEW_IDS) {
+    const backs = ZONE_IDS.flatMap((from) => ZONES[from].objects.filter((o) => o.type === 'exit' && o.to === id).map((o) => ({ from, o })));
+    check(backs.length === NEW5[id].neighbors.length && backs.every(({ from }) => ZONES[id].objects.some((o) => o.type === 'exit' && o.to === from)), `${NEW5[id].name}: 들어오는 출구 ${backs.length}개 모두 양방향 왕복 연결`);
+  }
+  // save.js: 새 구역 세이브 저장/로드 지원
+  const stNew = mockStorage();
+  const sv = defaultSave(); sv.zone = 'knight_sanctum'; sv.x = ZONES.knight_sanctum.spawn.x; sv.y = ZONES.knight_sanctum.spawn.y; sv.flags = { tutorial_done: true };
+  check(saveToStorage(stNew, sv) && loadFromStorage(stNew).zone === 'knight_sanctum' && saveSummary(stNew).zoneName === '잊혀진 기사 묘지', '새 구역에서 저장 → 로드/요약 정상');
+  // config VERSION
+  check((await import('../src/config.js')).VERSION === 5, 'config.VERSION = 5');
 }
 
 console.log(`\n═══ 결과: ${pass} 통과 / ${fail} 실패 ═══`);

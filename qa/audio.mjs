@@ -3,7 +3,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=5`;
 const OUT = '/workspace/render-local/beetale-audio';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -78,7 +78,8 @@ const fmt = (m) => `peak ${m.peak.toFixed(4)} · avg ${m.avg.toFixed(4)} · peak
 // 3) 트랙별 BGM RMS (타이틀/오버월드/마을/일반전투/보스/승리/게임오버/도전 보스 2곡)
 const TRACKS_EXPECT = ['title', 'overworld', 'village', 'battle', 'boss', 'victory', 'gameover',
   'tut_fish', 'mob_frog', 'mob_fly', 'mob_ice', 'mob_fire', 'boss_defender', 'boss_bee', 'boss_user', 'boss_god', 'extra_boss', 'infinity',
-  'mob_snail', 'mob_shroom', 'mob_golem', 'mob_slime', 'mob_lantern', 'mob_bat', 'mob_fox', 'mob_knight'];
+  'mob_snail', 'mob_shroom', 'mob_golem', 'mob_slime', 'mob_lantern', 'mob_bat', 'mob_fox', 'mob_knight',
+  'marsh', 'frost', 'ember', 'observatory', 'sanctum'];
 const trackRms = {};
 for (const id of TRACKS_EXPECT) {
   await ev((tid) => { const a = __beetale.audio; a.stopBgm(); a.playBgm(tid); }, id);

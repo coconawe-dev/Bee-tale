@@ -1,8 +1,8 @@
-// Bee-tale ?v=4 QA — 확장 맵 5구역 · 몬스터 로머 심볼 · 인카운터 주기 · 출구 왕복 · 보물 상자 · 신규 몬스터 배치
+// Bee-tale ?v=5 QA — 확장 맵 5구역 · 몬스터 로머 심볼 · 인카운터 주기 · 출구 왕복 · 보물 상자 · 신규 몬스터 배치
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=5`;
 const OUT = '/workspace/render-local/beetale-world';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -36,8 +36,8 @@ check(await ev(() => (__beetale.roamers || []).length === 0), '튜토리얼 완�
 
 // 모듈 검증: 맵 크기 · 조우 풀 분포
 const mapInfo = await ev(async () => {
-  const m = await import('/src/maps.js?v=4');
-  const c = await import('/src/config.js?v=4');
+  const m = await import('/src/maps.js?v=5');
+  const c = await import('/src/config.js?v=5');
   const out = {};
   for (const id of m.ZONE_IDS) {
     const z = m.ZONES[id];
@@ -47,10 +47,37 @@ const mapInfo = await ev(async () => {
   return { out, ids: m.ZONE_IDS, encounters: c.ZONE_ENCOUNTERS, roamers: c.ROAMER_COUNTS, mobs: c.ALL_MOB_IDS, newMobs: c.NEW_MOB_IDS, safe: c.SAFE_ZONES };
 });
 const PREV = { flower_field: [20, 15], honey_corridor: [34, 15], hive_village: [24, 15], vigilance_hall: [34, 15], throne: [20, 15] };
+const NEW_ZONE_IDS = ['misty_marsh', 'frost_cavern', 'ember_rift', 'star_observatory', 'knight_sanctum'];
+const NEW_ZONE_META = {
+  misty_marsh: { name: '안개 낀 늪지대', theme: 'marsh', music: 'marsh' },
+  frost_cavern: { name: '얼어붙은 얼음 동굴', theme: 'frost', music: 'frost' },
+  ember_rift: { name: '타오르는 용암 단층', theme: 'ember', music: 'ember' },
+  star_observatory: { name: '별빛 천문대', theme: 'observatory', music: 'observatory' },
+  knight_sanctum: { name: '잊혀진 기사 묘지', theme: 'sanctum', music: 'sanctum' },
+};
+check(mapInfo.ids.length === 10, `맵 10개 구역 로드 (기존 5 + ?v=5 새 맵 5): ${mapInfo.ids.join(', ')}`);
+const zoneMeta = await ev(async () => {
+  const m = await import('/src/maps.js?v=5');
+  const out = {};
+  for (const id of m.ZONE_IDS) {
+    const z = m.ZONES[id];
+    out[id] = { name: z.name, theme: z.theme, music: z.music, exits: z.objects.filter((o) => o.type === 'exit').map((o) => o.to), chests: z.objects.filter((o) => o.type === 'chest').map((o) => ({ id: o.id, item: o.item, gold: o.gold })), saves: z.objects.filter((o) => o.type === 'save').length, signs: z.objects.filter((o) => o.type === 'sign').length, decos: z.objects.filter((o) => o.type === 'deco').length };
+  }
+  return out;
+});
 for (const id of mapInfo.ids) {
   const z = mapInfo.out[id];
   check(z.errors.length === 0, `${id}: validateMaps 오류 0건`);
-  check(z.w >= PREV[id][0] * 1.8 && z.h >= PREV[id][1] * 1.8, `${id}: 확장 크기 ${z.w}×${z.h}타일 (${z.pxW}×${z.pxH}px) — 이전 ${PREV[id][0]}×${PREV[id][1]}의 ${(z.w / PREV[id][0]).toFixed(1)}×${(z.h / PREV[id][1]).toFixed(1)}배`);
+  if (PREV[id]) check(z.w >= PREV[id][0] * 1.8 && z.h >= PREV[id][1] * 1.8, `${id}: 기존 확장 크기 ${z.w}×${z.h}타일 (${z.pxW}×${z.pxH}px) — 이전 ${PREV[id][0]}×${PREV[id][1]}의 ${(z.w / PREV[id][0]).toFixed(1)}×${(z.h / PREV[id][1]).toFixed(1)}배`);
+  else check(z.w >= 40 && z.h >= 30 && z.w * z.h >= 48 * 30, `${id}: ?v=5 새 테마 맵 ${z.w}×${z.h}타일 (${z.pxW}×${z.pxH}px) — 최소 40×30~56×30 이상`);
+}
+for (const id of NEW_ZONE_IDS) {
+  const meta = NEW_ZONE_META[id];
+  check(zoneMeta[id] && zoneMeta[id].name === meta.name && zoneMeta[id].theme === meta.theme && zoneMeta[id].music === meta.music, `새 맵 ${id}: 「${meta.name}」 · 테마 ${meta.theme} · BGM ${meta.music}`);
+  check(mapInfo.out[id].stars >= 250 && mapInfo.roamers[id] >= 6 && !mapInfo.safe.includes(id), `새 맵 ${id}: 서식지 ${mapInfo.out[id].stars}타일 · 로머 ${mapInfo.roamers[id]}마리 (안전 구역 아님)`);
+  check(zoneMeta[id].chests.length === 2 && zoneMeta[id].chests.every((c) => c.id && c.item && c.gold > 0), `새 맵 ${id}: 보물 상자 2개 (${zoneMeta[id].chests.map((c) => c.id + ' ' + c.gold + 'G ' + c.item).join(' / ')})`);
+  check(zoneMeta[id].saves >= 2 && zoneMeta[id].signs >= 4 && zoneMeta[id].decos >= 10, `새 맵 ${id}: 회복 샘 ${zoneMeta[id].saves}곳 · 표지판 ${zoneMeta[id].signs}개 · 테마 장식 ${zoneMeta[id].decos}개`);
+  check(meta.theme !== 'ruin' && meta.theme !== 'crystal' && meta.theme !== 'underground' && meta.theme !== 'wind' && meta.theme !== 'judgment', `새 맵 ${id}: 기존과 완전히 다른 고유 테마 '${meta.theme}'`);
 }
 check(mapInfo.out.hive_village.stars === 0 && mapInfo.roamers.hive_village === 0 && !mapInfo.encounters.hive_village && mapInfo.safe.includes('hive_village'), '고요한 지하 마을: 안전 구역 (조우 타일 0 · 로머 0)');
 for (const id of ['flower_field', 'honey_corridor', 'vigilance_hall', 'throne']) {
@@ -58,8 +85,8 @@ for (const id of ['flower_field', 'honey_corridor', 'vigilance_hall', 'throne'])
 }
 // 조우 풀 분포: 12종 모두 등장 + 구역별 고른 분포
 const dist = await ev(async () => {
-  const w = await import('/src/world.js?v=4');
-  const c = await import('/src/config.js?v=4');
+  const w = await import('/src/world.js?v=5');
+  const c = await import('/src/config.js?v=5');
   let seed = 12345;
   const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const per = {}; const all = new Set();
@@ -134,6 +161,66 @@ for (const zid of ZONES5) {
   }
 }
 
+// ?v=5 새 테마 맵 5곳: 진입 스크린샷 · 이동/카메라 스크롤 · 로머 이동/근접 '!' · 로머 접촉 전투
+for (const zid of NEW_ZONE_IDS) {
+  const info = await ev((z) => {
+    __beetale.state.flags.tutorial_done = true;
+    __beetale.debugTeleport(z, 24, 240, 'down');
+    const zn = __beetale.zone; const sp = zn.spawn;
+    __beetale.player.x = sp.x; __beetale.player.y = sp.y; __beetale.zoneBannerT = 0; __beetale.updateCamera();
+    return { name: zn.name, theme: zn.theme, w: zn.rows[0].length * 16, h: zn.rows.length * 16, roamers: (__beetale.roamers || []).length, cam: { ...__beetale.cam }, py: __beetale.player.y, bgm: __beetale.audio.trackId, px: __beetale.player.x };
+  }, zid);
+  await sleep(280);
+  check(info.name && info.theme && info.w >= 640 && info.h >= 480, `새 맵 ${zid}: 「${info.name}」(theme ${info.theme}) ${info.w}×${info.h}px`);
+  check(info.bgm === NEW_ZONE_META[zid].music, `새 맵 ${zid}: 전용 BGM '${info.bgm}' 재생`);
+  await page.screenshot({ path: `${OUT}/map-${zid}-entry.png` });
+  // 스폰에서 맵 안쪽(위/아래)으로 실제 이동 + 세로 카메라 스크롤
+  const up = info.py > 300;
+  const key = up ? 'ArrowUp' : 'ArrowDown';
+  await page.keyboard.down(key); await sleep(1100); await page.keyboard.up(key); await sleep(100);
+  const after = await ev(() => ({ cam: { ...__beetale.cam }, py: __beetale.player.y, zone: __beetale.state.zone }));
+  check(after.zone === zid && Math.abs(after.py - info.py) > 40, `새 맵 ${zid}: ${up ? '위' : '아래'}로 이동 (y ${info.py.toFixed(0)} → ${after.py.toFixed(0)})`);
+  check(after.cam.y !== info.cam.y, `새 맵 ${zid}: 세로 카메라 스크롤 (cam.y ${info.cam.y.toFixed(0)} → ${after.cam.y.toFixed(0)})`);
+  // 서식지 한가운데로 이동해 로머가 보이는 화면 캡처
+  const hab = await ev((z) => {
+    const zn = __beetale.zone, R = zn.rows;
+    let sx = 0, sy = 0, n = 0;
+    for (let y = 1; y < R.length - 1; y++) for (let x = 1; x < R[0].length - 1; x++) if (R[y][x] === '*') { sx += x; sy += y; n++; }
+    __beetale.zoneBannerT = 0;
+    if (n) { __beetale.player.x = Math.round(sx / n * 16 + 8); __beetale.player.y = Math.round(sy / n * 16 + 8); __beetale.updateCamera(); }
+    __beetale.roamers = [];
+    __beetale.spawnRoamers();
+    return { n, roamers: (__beetale.roamers || []).map((r) => ({ x: r.x, y: r.y, enemyId: r.enemyId, sprite: r.sprite })) };
+  }, zid);
+  await sleep(260);
+  await page.screenshot({ path: `${OUT}/map-${zid}-habitat.png` });
+  check(hab.n >= 250 && hab.roamers.length >= 6 && hab.roamers.every((r) => r.sprite && r.enemyId), `새 맵 ${zid}: 서식지 ${hab.n}타일 · 로머 ${hab.roamers.length}마리 (${[...new Set(hab.roamers.map((r) => r.enemyId))].join(', ')})`);
+  const p0 = await ev(() => __beetale.roamers.map((r) => ({ x: r.x, y: r.y })));
+  await sleep(900);
+  const p1 = await ev(() => __beetale.roamers.map((r) => ({ x: r.x, y: r.y })));
+  const movedCount = p0.filter((p, i) => p1[i] && (Math.abs(p1[i].x - p.x) > 0.5 || Math.abs(p1[i].y - p.y) > 0.5)).length;
+  check(movedCount >= 1, `새 맵 ${zid}: 몬스터 로머가 맵 위를 실제로 걸어 다님 (${movedCount}/${p0.length}마리 이동)`);
+  // 로머 근처로 이동해 '!' 표시·모습 캡처
+  await ev(() => { const r = __beetale.roamers[0]; if (r) { __beetale.player.x = r.x; __beetale.player.y = r.y + 34; __beetale.player.dir = 'up'; __beetale.updateCamera(); } });
+  await sleep(200);
+  await page.screenshot({ path: `${OUT}/map-${zid}-roamer-near.png` });
+  // 로머 접촉 → 그 몬스터와 전투 시작
+  const target = await ev(() => { const r = __beetale.roamers[0]; if (!r) return null; __beetale.player.x = r.x; __beetale.player.y = r.y; __beetale.updateCamera(); return { enemyId: r.enemyId }; });
+  await sleep(260);
+  const touching = target && ((await ev(() => !!__beetale.encFx)) || (await ev(() => __beetale.mode === 'battle')));
+  check(!!touching, `새 맵 ${zid}: 로머와 접촉 → "${'!'}" 인카운트 연출`);
+  if (touching) {
+    await page.waitForFunction(() => __beetale.mode === 'battle' && __beetale.battle, null, { timeout: 5000 }).catch(() => {});
+    const bt = await ev(() => ({ mode: __beetale.mode, enemyId: __beetale.battle && __beetale.battle.enemyId, bgm: __beetale.audio.trackId }));
+    check(bt.mode === 'battle' && bt.enemyId === target.enemyId, `새 맵 ${zid}: 로머 접촉 → 그 몬스터와 전투 시작 (${bt.enemyId}) · BGM ${bt.bgm}`);
+    await page.screenshot({ path: `${OUT}/roamer-touch-${zid}.png` });
+    await ev(() => { const b2 = __beetale.battle; if (b2) { b2.result = 'flee'; __beetale.finishBattle(); } });
+    await sleep(150);
+  }
+  await ev(() => { if (__beetale.battle) { const b2 = __beetale.battle; b2.result = 'flee'; __beetale.finishBattle(); } __beetale.encFx = null; });
+  await sleep(80);
+}
+
 // 로머 접촉 → 그 몬스터와 전투 시작
 {
   await ev(() => { __beetale.debugTeleport('honey_corridor', 24, 240, 'down'); const sp = __beetale.zone.spawn; __beetale.player.x = sp.x; __beetale.player.y = sp.y; __beetale.roamers = []; __beetale.spawnRoamers(); });
@@ -150,7 +237,7 @@ for (const zid of ZONES5) {
 }
 
 // 랜덤 인카운터 체감 주기: '*' 서식지 위를 걸으면 몇 초 안에 조우?
-for (const zid of ['flower_field', 'honey_corridor', 'vigilance_hall', 'throne']) {
+for (const zid of ['flower_field', 'honey_corridor', 'vigilance_hall', 'throne', ...NEW_ZONE_IDS]) {
   let hit = false, totalMs = 0;
   for (let attempt = 0; attempt < 4 && !hit; attempt++) {
     const spot = await ev((z) => {
@@ -210,50 +297,82 @@ for (const zid of ['flower_field', 'honey_corridor', 'vigilance_hall', 'throne']
   for (let i = 0; i < 8; i++) { if (!(await ev(() => !!__beetale.dialogue))) break; await ev(() => { const d = __beetale.dialogue; if (d) { d.shown = 999; d.done = true; } }); await press('z', 70); }
 }
 
-// 출구 왕복 전수 점검: 5구역의 모든 출구를 실제로 걸어 통과
+// ?v=5 새 맵 보물 상자 열기 · 간판 읽기 · 회복 샘 저장 (실제 UI 상호작용)
 {
-  const allZones = ['flower_field', 'honey_corridor', 'hive_village', 'vigilance_hall', 'throne'];
+  const c0 = await ev(() => { __beetale.debugTeleport('misty_marsh', 208, 440, 'down'); __beetale.roamers = []; __beetale.state.flags.tutorial_done = true; const c = __beetale.zone.objects.find((o) => o.type === 'chest'); __beetale.player.x = c.x; __beetale.player.y = c.y + 15; __beetale.player.dir = 'up'; __beetale.zoneBannerT = 0; __beetale.updateCamera(); return { id: c.id, gold: __beetale.state.gold, item: c.item, zoneName: __beetale.zone.name }; });
+  await sleep(120);
+  await press('z', 180);
+  const got = await ev(() => ({ dlg: __beetale.dialogue ? __beetale.dialogue.lines.join(' ') : '', gold: __beetale.state.gold, flag: __beetale.state.flags['chest_' + __beetale.zone.objects.find((o) => o.type === 'chest').id], items: __beetale.state.items, zone: __beetale.state.zone }));
+  check(got.zone === 'misty_marsh' && got.dlg.includes('보물 상자') && got.gold > c0.gold, `새 맵 ${c0.zoneName} 보물 상자 열기 → 대화 + 골드 획득 (G ${c0.gold} → ${got.gold})`);
+  check(got.flag === true && (got.items[c0.item] || 0) >= 1, `새 맵 보물 상자 아이템 획득 (${c0.item} x${got.items[c0.item] || 0})`);
+  await page.screenshot({ path: `${OUT}/newzone-chest-open.png` });
+  for (let i = 0; i < 8; i++) { if (!(await ev(() => !!__beetale.dialogue))) break; await ev(() => { const d = __beetale.dialogue; if (d) { d.shown = 999; d.done = true; } }); await press('z', 70); }
+  // 간판 읽기 (안개 낀 늪지대 안내판)
+  const sg = await ev(() => { const s2 = __beetale.zone.objects.find((o) => o.type === 'sign'); __beetale.player.x = s2.x; __beetale.player.y = s2.y + 15; __beetale.player.dir = 'up'; __beetale.updateCamera(); return { text: s2.text }; });
+  await sleep(100);
+  await press('z', 160);
+  const sgDlg = await ev(() => __beetale.dialogue ? __beetale.dialogue.lines.join(' ') : '');
+  check(sgDlg.includes('안개 낀 늪지대'), `새 맵 표지판 읽기 → 안내 대화 표시 ("${sgDlg.slice(0, 34)}…")`);
+  for (let i = 0; i < 8; i++) { if (!(await ev(() => !!__beetale.dialogue))) break; await ev(() => { const d = __beetale.dialogue; if (d) { d.shown = 999; d.done = true; } }); await press('z', 70); }
+  // 회복 샘(빛나는 꽃) 저장 → HP 가득 + 새 구역 세이브 저장
+  const sv0 = await ev(() => { const s3 = __beetale.zone.objects.find((o) => o.type === 'save'); __beetale.player.x = s3.x; __beetale.player.y = s3.y + 15; __beetale.player.dir = 'up'; __beetale.state.hp = 3; __beetale.updateCamera(); return { zone: __beetale.state.zone }; });
+  await sleep(100);
+  await press('z', 160);
+  const saved = await ev(() => ({ hp: __beetale.state.hp, maxHp: __beetale.state.maxHp, save: JSON.parse(localStorage.getItem('beetale_save_v1') || 'null') }));
+  check(saved.hp === saved.maxHp && saved.save && saved.save.zone === 'misty_marsh', `새 맵 회복 샘 상호작용 → HP 가득 + '${saved.save && saved.save.zone}' 세이브 저장 (HP ${saved.hp}/${saved.maxHp})`);
+  for (let i = 0; i < 8; i++) { if (!(await ev(() => !!__beetale.dialogue))) break; await ev(() => { const d = __beetale.dialogue; if (d) { d.shown = 999; d.done = true; } }); await press('z', 70); }
+}
+
+// 출구 왕복 전수 점검: 10구역의 모든 출구를 실제로 걸어 통과 (좌·우·상·하 4방향)
+{
+  const allZones = ['flower_field', 'honey_corridor', 'hive_village', 'vigilance_hall', 'throne', ...NEW_ZONE_IDS];
+  let exitCount = 0;
   for (const zid of allZones) {
     const list = await ev(async (z) => {
-      const m = await import('/src/maps.js?v=4');
-      return m.ZONES[z].objects.filter((o) => o.type === 'exit').map((o) => ({ x: o.x, w: o.w, y: o.y, h: o.h, to: o.to, tx: o.tx, ty: o.ty, need: o.need || null }));
+      const m = await import('/src/maps.js?v=5');
+      return m.ZONES[z].objects.filter((o) => o.type === 'exit').map((o) => ({ x: o.x, w: o.w, y: o.y, h: o.h, to: o.to, tx: o.tx, ty: o.ty, need: o.need || null, zoneW: m.mapWidth(m.ZONES[z]), zoneH: m.mapHeight(m.ZONES[z]) }));
     }, zid);
     for (const ex of list) {
-      const fromLeft = ex.x <= 4;
-      await ev(({ z, ex, fromLeft }) => {
+      exitCount++;
+      const dir = ex.x <= 4 ? 'left' : (ex.x + ex.w >= ex.zoneW - 4) ? 'right' : ex.y <= 4 ? 'up' : 'down';
+      const key = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }[dir];
+      await ev(({ z, ex, dir }) => {
         __beetale.state.flags.tutorial_done = true;
         if (ex.need) __beetale.state.flags[ex.need] = true;
         if (ex.to === 'vigilance_hall' || z === 'vigilance_hall') __beetale.state.flags.defender_gate_done = true;
-        __beetale.debugTeleport(z, 24, 240, fromLeft ? 'left' : 'right');
+        __beetale.debugTeleport(z, 24, 240, dir);
         __beetale.roamers = [];
         __beetale.encMeter.grace = 99999;
-        __beetale.player.x = fromLeft ? ex.x + ex.w + 24 : ex.x - 24;
-        __beetale.player.y = ex.y + ex.h / 2;
-        __beetale.player.dir = fromLeft ? 'left' : 'right';
+        const cx = ex.x + ex.w / 2, cy = ex.y + ex.h / 2;
+        if (dir === 'left') { __beetale.player.x = ex.x + ex.w + 24; __beetale.player.y = cy; }
+        else if (dir === 'right') { __beetale.player.x = ex.x - 24; __beetale.player.y = cy; }
+        else if (dir === 'up') { __beetale.player.x = cx; __beetale.player.y = ex.y + ex.h + 24; }
+        else { __beetale.player.x = cx; __beetale.player.y = ex.y - 24; }
+        __beetale.player.dir = dir;
         __beetale.updateCamera();
-      }, { z: zid, ex, fromLeft });
+      }, { z: zid, ex, dir });
       await sleep(80);
-      const key = fromLeft ? 'ArrowLeft' : 'ArrowRight';
       await page.keyboard.down(key);
       const tExit = Date.now();
       let movedZone = false;
-      while (Date.now() - tExit < 1200) {
+      while (Date.now() - tExit < 1500) {
         await sleep(40);
         movedZone = await ev((to) => __beetale.state.zone === to, ex.to);
         if (movedZone) break;
       }
       await page.keyboard.up(key); await sleep(120);
       const st = await ev(async () => {
-        const m = await import('/src/maps.js?v=4');
+        const m = await import('/src/maps.js?v=5');
         const z = __beetale.state.zone; const tx = Math.floor(__beetale.player.x / 16), ty = Math.floor(__beetale.player.y / 16);
         return { zone: z, x: __beetale.player.x, y: __beetale.player.y, tile: m.tileAt(m.ZONES[z], tx, ty), solid: m.isSolidTile(m.tileAt(m.ZONES[z], tx, ty)) };
       });
-      check(st.zone === ex.to && !st.solid && st.x >= ex.tx - 12 && st.x <= ex.tx + 56 && Math.abs(st.y - ex.ty) <= 12, `출구 ${zid} → ${ex.to}: 걸어서 이동 (도착 ${st.x.toFixed(0)},${st.y.toFixed(0)} / 목표 ${ex.tx},${ex.ty}) · 타일 '${st.tile}' 충돌 없음`);
+      check(st.zone === ex.to && !st.solid && Math.abs(st.x - ex.tx) <= 28 && Math.abs(st.y - ex.ty) <= 28, `출구 ${zid} → ${ex.to} (${dir}): 걸어서 이동 (도착 ${st.x.toFixed(0)},${st.y.toFixed(0)} / 목표 ${ex.tx},${ex.ty}) · 타일 '${st.tile}' 충돌 없음`);
     }
   }
+  check(exitCount === 26, `10개 구역 전체 출구 ${exitCount}개 전수 통과 (기존 8 + 새 맵 18, 상·하·좌·우 4방향)`);
 }
 
-// ?v=4 상점 14종 스크롤 + 구매 · 전투 ITEM 목록 10종 스크롤 + 버프 아이템 사용
+// ?v=5 상점 14종 스크롤 + 구매 · 전투 ITEM 목록 10종 스크롤 + 버프 아이템 사용
 {
   await ev(() => { __beetale.debugTeleport('hive_village', 24, 240, 'down'); __beetale.roamers = []; __beetale.state.gold = 500; __beetale.state.items = {}; __beetale.openShop(); });
   await sleep(180);

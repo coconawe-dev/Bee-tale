@@ -1,6 +1,6 @@
 // Bee-tale 오버월드 순수 로직 — 타일 충돌, 이동, 출구/트리거, 상호작용, 조우 선택
-import { TILE, PLAYER_SPEED, ENC_STEP, ENC_MIN_DIST, ENC_CHANCE, ZONE_ENCOUNTERS } from './config.js?v=4';
-import { ZONES, tileAt, isSolidTile, mapWidth, mapHeight } from './maps.js?v=4';
+import { TILE, PLAYER_SPEED, ENC_STEP, ENC_MIN_DIST, ENC_CHANCE, ZONE_ENCOUNTERS } from './config.js?v=5';
+import { ZONES, tileAt, isSolidTile, mapWidth, mapHeight } from './maps.js?v=5';
 
 export const FEET_HW = 5;   // 플레이어 발판 반폭
 export const FEET_HH = 4;   // 플레이어 발판 반높이

@@ -3,7 +3,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=5`;
 const OUT = '/workspace/render-local/beetale-story';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -283,10 +283,10 @@ curAfter = await A.st();
 if (curAfter.mode === 'battle' && curAfter.b.phase === 'dodge') { await A.passDodge(); await A.skipMsgs(['menu', 'done']); }
 check((await A.st()).mode === 'battle' && (await A.st()).b.enemyId === 'bee_final' && (await A.st()).b.hp === hpBefore, 'Bee FIGHT 후에도 HP 불변 · 격파 불가');
 check((await A.st()).route === 'pacifist' && await pa.evaluate(() => __beetale.state.flags.route === 'pacifist'), 'Bee FIGHT 후에도 불살모드(pacifist) 유지');
-// ?v=4: Bee 자비 해금 — 4종 ACT(대화·진정·존중·칭찬) 누적 6회 이상 + 8턴 이상 버티기
+// ?v=5: Bee 자비 해금 — 4종 ACT(대화·진정·존중·칭찬) 누적 6회 이상 + 8턴 이상 버티기
 {
   const before = await pa.evaluate(() => { const bt = __beetale.battle; return { spareable: bt.spareable, turn: bt.turn, phase: bt.phase }; });
-  check(before.spareable === false && before.turn < 8, `Bee ?v=4: 아직 자비 불가 (turn ${before.turn} / 8턴 필요)`);
+  check(before.spareable === false && before.turn < 8, `Bee ?v=5: 아직 자비 불가 (turn ${before.turn} / 8턴 필요)`);
   if (before.phase !== 'menu') await A.skipMsgs(['menu', 'dodge']);
   await pa.evaluate(() => { __beetale.battle.phase = 'menu'; __beetale.battle.cmdIdx = 3; });
   await A.press('z', 120);

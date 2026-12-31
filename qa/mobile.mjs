@@ -2,7 +2,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=5`;
 const OUT = '/workspace/render-local/beetale-mobile';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;

@@ -1,6 +1,6 @@
 // Bee-tale 공용 설정·데이터 — DOM 없이 Node 테스트에서도 import 가능한 순수 모듈.
 
-export const VERSION = 4;
+export const VERSION = 5;
 export const SAVE_KEY = 'beetale_save_v1';
 export const SAVE_VERSION = 2;
 
@@ -561,7 +561,8 @@ export const ENEMIES = {
   // 겹친 둥근 날개 · 세로 줄무늬 몸통 · 다리 6개
   queen_bee: {
     id: 'queen_bee', name: '여왕 Bee', short: '여왕 Bee', sprite: 'queen_bee',
-    hp: 130, atk: 4, def: 1, exp: 120, gold: 100, boss: true, cycle: true, extra: 1, bgm: 'extra_boss',
+    // ?v=5 체력 상향: 130 → 340 (약 2.6배, 일반 보스 사용자 260 · 대방어 140 보다 높고 1→2→3단계로 웅장하게)
+    hp: 340, atk: 4, def: 1, exp: 120, gold: 100, boss: true, cycle: true, extra: 1, bgm: 'extra_boss',
     spareFlags: ['crown', 'honey'], spareActs: 4, spareMinTurns: 5,
     intro: '* 여왕 Bee: "건방진 인간… 감히 내 벌레 왕국 앞에 서다니. 내 왕관 앞에 무릎을 꿇어라!"',
     introLines: [
@@ -601,7 +602,8 @@ export const ENEMIES = {
   // 다중 날개·불꽃/에너지 가시 오라 · 뒤쪽으로 방사형으로 뻗는 꼬리/독침 광선
   bee_god: {
     id: 'bee_god', name: 'BEE game의 신', short: 'BEE game의 신', sprite: 'bee_god',
-    hp: 190, atk: 5, def: 2, exp: 200, gold: 160, boss: true, cycle: true, extra: 2, bgm: 'boss_god',
+    // ?v=5 체력 상향: 190 → 500 (약 2.6배)
+    hp: 500, atk: 5, def: 2, exp: 200, gold: 160, boss: true, cycle: true, extra: 2, bgm: 'boss_god',
     spareFlags: ['pray', 'awe'], spareActs: 5, spareMinTurns: 5,
     intro: '* BEE game의 신: "잘 왔다, 도전자여. …하지만 나는 BEE game의 신. 내 심판은 자비롭지 않다."',
     introLines: [
@@ -640,7 +642,8 @@ export const ENEMIES = {
   // 좌우 대칭 관절 다리 6개 · 둥근 날개 4장 · 소용돌이/무한 에너지 날개 오라 · 거대한 수직 독침
   infinity_bee: {
     id: 'infinity_bee', name: '인피니티 + Bee', short: '인피니티 + Bee', sprite: 'infinity_bee',
-    hp: 250, atk: 6, def: 3, exp: 300, gold: 250, boss: true, cycle: true, extra: 3, bgm: 'infinity',
+    // ?v=5 체력 상향: 250 → 680 (약 2.7배) — 도전 3단계 최종 보스
+    hp: 680, atk: 6, def: 3, exp: 300, gold: 250, boss: true, cycle: true, extra: 3, bgm: 'infinity',
     spareFlags: ['talk', 'infinity'], spareActs: 6, spareMinTurns: 6,
     intro: '* 인피니티 + Bee: "∞ …무한히, 영원히, 끝없이. 네 도전은 여기서 끝이다."',
     introLines: [
@@ -696,10 +699,17 @@ export const ZONE_ENCOUNTERS = {
   honey_corridor: [{ id: 'frog', w: 4 }, { id: 'fly', w: 4 }, { id: 'crystal_snail', w: 3 }, { id: 'star_slime', w: 3 }, { id: 'ghost_lantern', w: 2 }],
   vigilance_hall: [{ id: 'icegoblin', w: 3 }, { id: 'firegoblin', w: 3 }, { id: 'thunder_bat', w: 3 }, { id: 'wind_fox', w: 3 }, { id: 'frog', w: 2 }, { id: 'fly', w: 2 }],
   throne: [{ id: 'gold_knight', w: 4 }],
+  // ?v=5 새 테마 맵 5곳 — 기존 일반 몬스터 12종을 새 맵 분위기에 맞게 재배치
+  misty_marsh: [{ id: 'mushroom_goblin', w: 4 }, { id: 'frog', w: 4 }, { id: 'crystal_snail', w: 3 }, { id: 'ghost_lantern', w: 2 }],
+  frost_cavern: [{ id: 'icegoblin', w: 4 }, { id: 'crystal_snail', w: 3 }, { id: 'star_slime', w: 3 }, { id: 'ghost_lantern', w: 2 }],
+  ember_rift: [{ id: 'firegoblin', w: 4 }, { id: 'rock_golem', w: 3 }, { id: 'thunder_bat', w: 4 }],
+  star_observatory: [{ id: 'star_slime', w: 4 }, { id: 'ghost_lantern', w: 3 }, { id: 'wind_fox', w: 3 }],
+  knight_sanctum: [{ id: 'gold_knight', w: 4 }, { id: 'ghost_lantern', w: 3 }, { id: 'rock_golem', w: 3 }],
 };
 
 // ?v=4 — 맵 위를 돌아다니는 몬스터 심볼 수 (고요한 지하 마을은 안전 구역 → 0)
-export const ROAMER_COUNTS = { flower_field: 5, honey_corridor: 9, hive_village: 0, vigilance_hall: 9, throne: 5 };
+// ?v=5 — 새 테마 맵 5곳에도 로머 심볼 배치 (각 7~9마리)
+export const ROAMER_COUNTS = { flower_field: 5, honey_corridor: 9, hive_village: 0, vigilance_hall: 9, throne: 5, misty_marsh: 8, frost_cavern: 8, ember_rift: 9, star_observatory: 8, knight_sanctum: 7 };
 export const SAFE_ZONES = ['hive_village'];
 
 // 전투 화면 레이아웃 (가상 320x240)

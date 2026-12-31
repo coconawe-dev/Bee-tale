@@ -7,7 +7,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const V = process.env.QA_V || '4';
+const V = process.env.QA_V || '5';
 const URL = `http://127.0.0.1:${PORT}/index.html?v=${V}`;
 const OUT = '/workspace/render-local/beetale-route';
 fs.mkdirSync(OUT, { recursive: true });

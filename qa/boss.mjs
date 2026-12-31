@@ -2,7 +2,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=5`;
 const OUT = '/workspace/render-local/beetale-bosses';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -83,7 +83,7 @@ for (const id of ['tutorial_fish', 'frog', 'fly', 'icegoblin', 'firegoblin', 'de
   }
 }
 
-// ── 2b) ?v=4 신규 일반 몬스터 8종: 스프라이트/메뉴 + 고유 탄막 패턴 캡처
+// ── 2b) ?v=5 신규 일반 몬스터 8종: 스프라이트/메뉴 + 고유 탄막 패턴 캡처
 for (const id of ['crystal_snail', 'mushroom_goblin', 'rock_golem', 'star_slime', 'ghost_lantern', 'thunder_bat', 'wind_fox', 'gold_knight']) {
   await page.evaluate((eid) => { __beetale.startBattle(eid, { seed: 111 }); }, id);
   await sleep(200);
@@ -154,9 +154,9 @@ for (const id of ['crystal_snail', 'mushroom_goblin', 'rock_golem', 'star_slime'
   await sleep(150);
   await page.screenshot({ path: `${OUT}/bee-fight-blocked-msg.png` });
   await advToMenu();
-  // ?v=4 Bee 자비 게이팅: 4턴(대화 4회)만으로는 자비 불가 → 조건 충족 후 자비 대사 캡처
+  // ?v=5 Bee 자비 게이팅: 4턴(대화 4회)만으로는 자비 불가 → 조건 충족 후 자비 대사 캡처
   const beeGate = await page.evaluate(() => { const bt = __beetale.battle; return { spareable: bt.spareable, turn: bt.turn, acts: Object.values(bt.acted).reduce((s, n) => s + n, 0) }; });
-  check(beeGate.spareable === false && beeGate.turn >= 4, `Bee ?v=4: ${beeGate.turn}턴·ACT ${beeGate.acts}회만으로는 자비 불가`);
+  check(beeGate.spareable === false && beeGate.turn >= 4, `Bee ?v=5: ${beeGate.turn}턴·ACT ${beeGate.acts}회만으로는 자비 불가`);
   await page.evaluate(() => { const bt = __beetale.battle; bt.phase = 'menu'; bt.cmdIdx = 3; });
   await press('z', 100);
   check(await page.evaluate(() => __beetale.battle.subKind === 'mercy' && __beetale.battle.subList[0].disabled === true), 'Bee: 자비 해금 전 MERCY → 자비 주기 비활성');
