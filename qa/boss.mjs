@@ -2,7 +2,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=3`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
 const OUT = '/workspace/render-local/beetale-bosses';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -83,6 +83,25 @@ for (const id of ['tutorial_fish', 'frog', 'fly', 'icegoblin', 'firegoblin', 'de
   }
 }
 
+// ── 2b) ?v=4 신규 일반 몬스터 8종: 스프라이트/메뉴 + 고유 탄막 패턴 캡처
+for (const id of ['crystal_snail', 'mushroom_goblin', 'rock_golem', 'star_slime', 'ghost_lantern', 'thunder_bat', 'wind_fox', 'gold_knight']) {
+  await page.evaluate((eid) => { __beetale.startBattle(eid, { seed: 111 }); }, id);
+  await sleep(200);
+  await advToMenu();
+  await sleep(140);
+  await page.screenshot({ path: `${OUT}/enemy-${id}-menu.png` });
+  await page.evaluate(() => { __beetale.battle.cmdIdx = 1; });
+  await press('z', 90);
+  await press('z', 90);
+  for (let i = 0; i < 16; i++) { if ((await phase()) === 'dodge') break; await page.evaluate(() => { const bt = __beetale.battle; if (bt && bt.phase === 'msg') bt.msgDone = true; }); await press('z', 70); }
+  const pat = await page.evaluate(() => __beetale.battle && __beetale.battle.dodge ? __beetale.battle.dodge.pattern : null);
+  check(!!pat, `신규 몬스터 ${id} 패턴: ${pat}`);
+  await sleep(1900);
+  await page.screenshot({ path: `${OUT}/mob-${id}-${pat}-a.png` });
+  await sleep(1200);
+  await page.screenshot({ path: `${OUT}/mob-${id}-${pat}-b.png` });
+}
+
 // ── 3) 불살 최종 보스 Bee: 등장 메시지(빨간 인간) + 4종 스킬
 {
   await page.evaluate(() => { __beetale.state.route = 'pacifist'; __beetale.state.flags.route = 'pacifist'; __beetale.startBattle('bee_final', { seed: 201 }); });
@@ -135,8 +154,14 @@ for (const id of ['tutorial_fish', 'frog', 'fly', 'icegoblin', 'firegoblin', 'de
   await sleep(150);
   await page.screenshot({ path: `${OUT}/bee-fight-blocked-msg.png` });
   await advToMenu();
-  // 자비 → 자비 대사 캡처
-  await page.evaluate(() => { __beetale.battle.cmdIdx = 3; });
+  // ?v=4 Bee 자비 게이팅: 4턴(대화 4회)만으로는 자비 불가 → 조건 충족 후 자비 대사 캡처
+  const beeGate = await page.evaluate(() => { const bt = __beetale.battle; return { spareable: bt.spareable, turn: bt.turn, acts: Object.values(bt.acted).reduce((s, n) => s + n, 0) }; });
+  check(beeGate.spareable === false && beeGate.turn >= 4, `Bee ?v=4: ${beeGate.turn}턴·ACT ${beeGate.acts}회만으로는 자비 불가`);
+  await page.evaluate(() => { const bt = __beetale.battle; bt.phase = 'menu'; bt.cmdIdx = 3; });
+  await press('z', 100);
+  check(await page.evaluate(() => __beetale.battle.subKind === 'mercy' && __beetale.battle.subList[0].disabled === true), 'Bee: 자비 해금 전 MERCY → 자비 주기 비활성');
+  await press('x', 80);
+  await page.evaluate(() => { const bt = __beetale.battle; bt.actFlags = { talk: true, calm: true, respect: true, praise: true }; bt.acted = { talk: 2, calm: 2, respect: 1, praise: 1 }; bt.turn = Math.max(bt.turn, 8); bt.spareable = true; bt.cmdIdx = 3; });
   await press('z', 100); await press('z', 120);
   await page.evaluate(() => { const bt = __beetale.battle; if (bt) { bt.msgDone = true; __beetale.battleShown = 99; } });
   await sleep(150);

@@ -3,7 +3,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=3`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
 const OUT = '/workspace/render-local/beetale-story';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -145,10 +145,10 @@ check(routeDlg.includes('불살모드') && routeDlg.includes('Bee'), '루트 확
 await A.skipDialogue();
 
 // 출입구를 걸어서 통과: 꽃밭 → 회랑 → 마을
-await pa.evaluate(() => { __beetale.encMeter.grace = 99999; __beetale.player.x = 296; __beetale.player.y = 120; });
+await pa.evaluate(() => { const ex = __beetale.zone.objects.find((o) => o.type === 'exit' && o.to === 'honey_corridor'); __beetale.encMeter.grace = 99999; __beetale.roamers = []; __beetale.player.x = ex.x - 26; __beetale.player.y = ex.y + 8; __beetale.player.dir = 'right'; });
 await pa.keyboard.down('ArrowRight'); await sleep(420); await pa.keyboard.up('ArrowRight'); await sleep(150);
 check((await A.st()).zone === 'honey_corridor', '걸어서 출구: 꽃밭 → 수정빛 회랑');
-await pa.evaluate(() => { __beetale.encMeter.grace = 99999; __beetale.player.x = 500; __beetale.player.y = 120; });
+await pa.evaluate(() => { const ex = __beetale.zone.objects.find((o) => o.type === 'exit' && o.to === 'hive_village'); __beetale.encMeter.grace = 99999; __beetale.roamers = []; __beetale.player.x = ex.x - 26; __beetale.player.y = ex.y + 8; __beetale.player.dir = 'right'; });
 await pa.keyboard.down('ArrowRight'); await sleep(520); await pa.keyboard.up('ArrowRight'); await sleep(150);
 check((await A.st()).zone === 'hive_village' && await pa.evaluate(() => __beetale.audio.playingTrack === 'village'), '걸어서 출구: 수정빛 회랑 → 고요한 지하 마을 (village BGM)');
 await pa.evaluate(() => { __beetale.zoneBannerT = 0; });
@@ -188,7 +188,7 @@ check(saved && saved.zone === 'hive_village' && saved.route === 'pacifist' && sa
 await A.skipDialogue();
 
 // 마을 → 바깥 회랑
-await pa.evaluate(() => { __beetale.encMeter.grace = 99999; __beetale.player.x = 360; __beetale.player.y = 120; });
+await pa.evaluate(() => { const ex = __beetale.zone.objects.find((o) => o.type === 'exit' && o.to === 'vigilance_hall'); __beetale.encMeter.grace = 99999; __beetale.roamers = []; __beetale.player.x = ex.x - 26; __beetale.player.y = ex.y + 8; __beetale.player.dir = 'right'; });
 await pa.keyboard.down('ArrowRight'); await sleep(420); await pa.keyboard.up('ArrowRight'); await sleep(150);
 check((await A.st()).zone === 'vigilance_hall', '걸어서 출구: 고요한 지하 마을 → 바깥 회랑');
 await pa.evaluate(() => { __beetale.zoneBannerT = 0; __beetale.encMeter.grace = 99999; });
@@ -197,12 +197,12 @@ await pa.evaluate(() => { const o = __beetale.zone.objects.find((o) => o.type ==
 await A.press('z', 150);
 check(!!(await A.st()).dlg, '조각상 조사'); await A.skipDialogue();
 // 잠긴 출구 확인: defender_done 전에는 통과 불가
-await pa.evaluate(() => { __beetale.player.x = 530; __beetale.player.y = 120; });
-await sleep(120);
+await pa.evaluate(() => { const ex = __beetale.zone.objects.find((o) => o.type === 'exit' && o.to === 'throne'); __beetale.roamers = []; __beetale.player.x = ex.x + 6; __beetale.player.y = ex.y + 8; __beetale.player.dir = 'right'; });
+await sleep(160);
 check((await A.st()).zone === 'vigilance_hall', '대방어 격파/자비 전에는 마지막 복도 출구로 못 감');
 
 // 대방어 트리거
-await pa.evaluate(() => { __beetale.player.x = 322; __beetale.player.y = 120; __beetale.player.dir = 'right'; });
+await pa.evaluate(() => { const t = __beetale.zone.objects.find((o) => o.id === 'defender_gate'); __beetale.encMeter.grace = 99999; __beetale.roamers = []; __beetale.player.x = t.x - 16; __beetale.player.y = t.y + t.h / 2; __beetale.player.dir = 'right'; });
 await pa.keyboard.down('ArrowRight'); await sleep(260); await pa.keyboard.up('ArrowRight'); await sleep(140);
 let cur = await A.st();
 check(cur.dlg && cur.dlg.speaker === '대방어' && cur.dlg.lines.join('') === '뭘봐', '대방어 등장 대사 "뭘봐"');
@@ -229,11 +229,11 @@ check((await A.st()).mode === 'overworld' && await pa.evaluate(() => __beetale.s
 const defDlg = await pa.evaluate(() => __beetale.dialogue ? __beetale.dialogue.lines.join(' ') : '');
 check(defDlg.includes('고마워'), '대방어 자비 후 대사에 "고마워"');
 await A.skipDialogue(); await sleep(100);
-await pa.evaluate(() => { __beetale.player.x = 365; __beetale.player.y = 120; }); await sleep(200);
+await pa.evaluate(() => { const t = __beetale.zone.objects.find((o) => o.id === 'defender_gate'); __beetale.player.x = t.x + t.w + 10; __beetale.player.y = t.y + t.h / 2; }); await sleep(200);
 check((await A.st()).mode === 'overworld' && !(await A.st()).dlg, '대방어 트리거는 한 번만 발동');
 
 // 마지막 복도로
-await pa.evaluate(() => { __beetale.encMeter.grace = 99999; __beetale.player.x = 500; __beetale.player.y = 120; });
+await pa.evaluate(() => { const ex = __beetale.zone.objects.find((o) => o.type === 'exit' && o.to === 'throne'); __beetale.encMeter.grace = 99999; __beetale.roamers = []; __beetale.player.x = ex.x - 26; __beetale.player.y = ex.y + 8; __beetale.player.dir = 'right'; });
 await pa.keyboard.down('ArrowRight'); await sleep(520); await pa.keyboard.up('ArrowRight'); await sleep(160);
 check((await A.st()).zone === 'throne', '대방어 자비 후 → 마지막 복도 진입');
 await pa.evaluate(() => { __beetale.zoneBannerT = 0; });
@@ -283,8 +283,50 @@ curAfter = await A.st();
 if (curAfter.mode === 'battle' && curAfter.b.phase === 'dodge') { await A.passDodge(); await A.skipMsgs(['menu', 'done']); }
 check((await A.st()).mode === 'battle' && (await A.st()).b.enemyId === 'bee_final' && (await A.st()).b.hp === hpBefore, 'Bee FIGHT 후에도 HP 불변 · 격파 불가');
 check((await A.st()).route === 'pacifist' && await pa.evaluate(() => __beetale.state.flags.route === 'pacifist'), 'Bee FIGHT 후에도 불살모드(pacifist) 유지');
+// ?v=4: Bee 자비 해금 — 4종 ACT(대화·진정·존중·칭찬) 누적 6회 이상 + 8턴 이상 버티기
+{
+  const before = await pa.evaluate(() => { const bt = __beetale.battle; return { spareable: bt.spareable, turn: bt.turn, phase: bt.phase }; });
+  check(before.spareable === false && before.turn < 8, `Bee ?v=4: 아직 자비 불가 (turn ${before.turn} / 8턴 필요)`);
+  if (before.phase !== 'menu') await A.skipMsgs(['menu', 'dodge']);
+  await pa.evaluate(() => { __beetale.battle.phase = 'menu'; __beetale.battle.cmdIdx = 3; });
+  await A.press('z', 120);
+  check(await pa.evaluate(() => __beetale.battle.subKind === 'mercy' && __beetale.battle.subList[0].disabled === true), 'Bee: 자비 해금 전 MERCY → 자비 주기 비활성');
+  await A.press('x', 100);
+}
+const beeActOrder = ['talk', 'calm', 'respect', 'praise', 'talk', 'calm', 'respect', 'praise'];
+let beeGuard = 0;
+const beeActedLog = [];
+while (beeGuard++ < 16) {
+  let sc = await A.st();
+  if (!sc.b || sc.mode !== 'battle') break;
+  if (sc.b.phase === 'dodge') { await A.passDodge(); continue; }
+  if (sc.b.phase !== 'menu') { await A.skipMsgs(['menu', 'dodge', 'done']); continue; }
+  if (await pa.evaluate(() => __beetale.battle.spareable)) break;
+  const actId = beeActOrder[Math.min(beeActedLog.length, beeActOrder.length - 1)];
+  const idx = await pa.evaluate((id) => __beetale.battle.enemy.acts.findIndex((a) => a.id === id), actId);
+  await pa.evaluate(() => { __beetale.battle.cmdIdx = 1; });
+  await A.press('z', 100);
+  for (let i = 0; i < idx; i++) await A.press('ArrowDown', 55);
+  await A.press('z', 100);
+  beeActedLog.push(actId);
+  await A.skipMsgs(['menu', 'dodge', 'done']);
+  sc = await A.st();
+  if (sc.b && sc.b.phase === 'dodge') {
+    if (beeActedLog.length === 4) {
+      const mid = await pa.evaluate(() => { const bt = __beetale.battle; return { spareable: bt.spareable, turn: bt.turn, acts: Object.values(bt.acted).reduce((s, n) => s + n, 0) }; });
+      check(mid.spareable === false && mid.acts === 4, `Bee: ACT 4종 한 바퀴(누적 ${mid.acts}회·${mid.turn}턴) → 아직 자비 불가`);
+    }
+    await A.passDodge();
+  }
+  await A.skipMsgs(['menu', 'done']);
+}
+const beeMercyState = await pa.evaluate(() => { const bt = __beetale.battle; return bt ? { spareable: bt.spareable, turn: bt.turn, acts: Object.values(bt.acted).reduce((s, n) => s + n, 0) } : null; });
+check(!!beeMercyState && beeMercyState.spareable === true && beeMercyState.turn >= 8 && beeMercyState.acts >= 6, `Bee: 4종 ACT + 누적 ${beeMercyState && beeMercyState.acts}회 + ${beeMercyState && beeMercyState.turn}턴 버티기 → 자비 해금`);
+await sleep(150);
+await pa.screenshot({ path: `${OUT}/A10c-bee-spareable.png` });
+if ((await A.st()).b && (await A.st()).b.phase !== 'menu') await A.skipMsgs(['menu', 'dodge']);
 // 자비 → 승리
-await pa.evaluate(() => { __beetale.battle.cmdIdx = 3; });
+await pa.evaluate(() => { __beetale.battle.phase = 'menu'; __beetale.battle.cmdIdx = 3; });
 await A.press('z', 120); await A.press('z', 140);
 check(await pa.evaluate(() => __beetale.battle && __beetale.battle.result === 'spare'), 'Bee: MERCY → 자비 주기 → spare');
 const beeSpareMsg = await pa.evaluate(() => __beetale.battle.msgs.join(''));
@@ -313,7 +355,7 @@ cur = await A.st();
 check(cur.mode === 'overworld' && cur.zone === 'throne' && cur.route === 'pacifist' && await pa.evaluate(() => __beetale.state.flags.final_done === true), '이어하기 → 마지막 복도(불살 엔딩 후 상태)');
 await pa.screenshot({ path: `${OUT}/A13-postgame-corridor.png` });
 // 마을 콩이/날개/딱순 대사가 불살 결말 반영
-await pa.evaluate(() => __beetale.debugTeleport('hive_village', 264, 204, 'up'));
+await pa.evaluate(() => __beetale.debugTeleport('hive_village', 24, 240, 'down'));
 await sleep(120);
 await talkTo(A, 'kongi');
 const kongiPost = await pa.evaluate(() => __beetale.dialogue ? __beetale.dialogue.lines.join(' ') : '');
@@ -378,7 +420,7 @@ await sleep(150);
 await pb.screenshot({ path: `${OUT}/B02-hud-molssal.png` });
 
 // 바깥 회랑 → 대방어 격파
-await pb.evaluate(() => __beetale.debugTeleport('vigilance_hall', 322, 120, 'right'));
+await pb.evaluate(() => { __beetale.debugTeleport('vigilance_hall', 24, 240, 'right'); const t = __beetale.zone.objects.find((o) => o.id === 'defender_gate'); __beetale.roamers = []; __beetale.player.x = t.x - 16; __beetale.player.y = t.y + t.h / 2; __beetale.player.dir = 'right'; });
 await sleep(100);
 await pb.keyboard.down('ArrowRight'); await sleep(260); await pb.keyboard.up('ArrowRight'); await sleep(140);
 cur = await B.st();
@@ -408,7 +450,7 @@ const lvAfterDef = await pb.evaluate(() => ({ lv: __beetale.state.lv, exp: __bee
 check(lvAfterDef.lv === 4 && lvAfterDef.exp === 85, `간고등어+대방어 격파 후 LV ${lvAfterDef.lv} · EXP ${lvAfterDef.exp} (누적 85 → LV4)`);
 
 // 마지막 복도 → 사용자
-await pb.evaluate(() => { __beetale.encMeter.grace = 99999; __beetale.player.x = 500; __beetale.player.y = 120; __beetale.player.dir = 'right'; });
+await pb.evaluate(() => { const ex = __beetale.zone.objects.find((o) => o.type === 'exit' && o.to === 'throne'); __beetale.encMeter.grace = 99999; __beetale.roamers = []; __beetale.player.x = ex.x - 26; __beetale.player.y = ex.y + 8; __beetale.player.dir = 'right'; });
 await pb.keyboard.down('ArrowRight'); await sleep(520); await pb.keyboard.up('ArrowRight'); await sleep(160);
 check((await B.st()).zone === 'throne', '몰살 루트: 마지막 복도 진입');
 await pb.evaluate(() => { __beetale.zoneBannerT = 0; });

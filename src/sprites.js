@@ -749,14 +749,267 @@ export function drawInfinityBee(g, st) {
   }
 }
 
+// ── ?v=4 신규 일반 몬스터 8종 (48×48 오프스크린) ───────────────
+// ⑤ 수정 달팽이 — 반짝이는 결정 껍데기 + 촉촉한 몸통 + 긴 더듬이 눈
+function drawCrystalSnail(g, st) {
+  const { t, happy, hurt, talk, blink } = st;
+  const BODY = hurt ? '#ffffff' : '#9fd8c8';
+  const shimmer = Math.sin(t * 5) > 0.4;
+  px(g, 8, 43, 32, 2, 'rgba(0,0,0,0.35)');
+  // 몸통
+  ellipse(g, 22, 36, 17, 6.5, BODY);
+  if (!hurt) ellipse(g, 22, 38, 13, 3, '#d6f2e8');
+  // 더듬이 2개 + 눈
+  px(g, 8, 24, 2, 12, hurt ? '#fff' : '#9fd8c8');
+  px(g, 14, 26, 2, 10, hurt ? '#fff' : '#9fd8c8');
+  px(g, 7, 22, 4, 4, hurt ? '#fff' : '#7fc8b8');
+  px(g, 13, 24, 4, 4, hurt ? '#fff' : '#7fc8b8');
+  if (!hurt) {
+    if (happy) { happyEye(g, 7, 21, '#123a3a'); happyEye(g, 13, 23, '#123a3a'); }
+    else if (blink) { px(g, 8, 23, 2, 1, '#123a3a'); px(g, 14, 25, 2, 1, '#123a3a'); }
+    else { px(g, 8, 22, 2, 2, '#fff'); px(g, 8, 23, 1, 1, '#123a3a'); px(g, 14, 24, 2, 2, '#fff'); px(g, 14, 25, 1, 1, '#123a3a'); }
+    if (talk) px(g, 6, 35, 4, 3, '#145050'); else px(g, 6, 36, 4, 1, '#145050');
+  }
+  // 결정 껍데기
+  ellipse(g, 30, 25, 12, 11, '#1a2a4a');
+  if (!hurt) {
+    ellipse(g, 30, 25, 10.5, 9.5, '#5a8af0');
+    ellipse(g, 29, 24, 7.5, 7, '#7fb0ff');
+    ellipse(g, 28, 22, 4.2, 3.6, '#b8e6ff');
+    px(g, 22, 18, 2, 6, '#c9a0ff'); px(g, 33, 15, 2, 8, '#e6fbff'); px(g, 37, 24, 3, 2, '#c9a0ff');
+    px(g, 24, 30, 6, 2, '#e6fbff'); px(g, 31, 31, 4, 2, '#c9a0ff'); px(g, 28, 26, 2, 2, '#ffffff');
+    if (shimmer) { px(g, 40, 13, 2, 2, '#ffffff'); px(g, 43, 16, 1, 1, '#e6fbff'); px(g, 18, 12, 2, 2, '#e6fbff'); }
+  }
+}
+
+// ⑥ 버섯 도깨비 — 보라빛 반점 갓 + 장난꾸러기 얼굴 + 톡톡 튀는 포자
+function drawMushroomGoblin(g, st) {
+  const { t, happy, hurt, talk, blink } = st;
+  const bob = Math.round(Math.sin(t * 4) * 1);
+  px(g, 12, 43, 24, 2, 'rgba(0,0,0,0.35)');
+  const CAP = hurt ? '#ffffff' : '#c2549a';
+  const CAP_D = hurt ? '#ffffff' : '#3a1230';
+  if (!hurt) { px(g, 16, 39, 5, 4, '#7a4a2a'); px(g, 27, 39, 5, 4, '#7a4a2a'); }
+  // 몸통(갓 자루)
+  ellipse(g, 24, 33, 10, 8, hurt ? '#ffffff' : '#f0dcc0');
+  if (!hurt) ellipse(g, 24, 34, 6, 4, '#ffeee0');
+  // 갓
+  ellipse(g, 24, 20 + bob, 16, 10, CAP_D);
+  ellipse(g, 24, 20 + bob, 14.5, 8.5, CAP);
+  if (!hurt) {
+    ellipse(g, 17, 16 + bob, 3.2, 2.4, '#ffd8f0'); ellipse(g, 28, 14 + bob, 3.6, 2.6, '#ffd8f0');
+    ellipse(g, 33, 20 + bob, 2.8, 2.2, '#ffd8f0'); ellipse(g, 15, 22 + bob, 2.4, 1.8, '#ffd8f0');
+    px(g, 14, 26 + bob, 20, 1, '#8a2a6a');
+    px(g, 9, 30, 4, 7, '#c2549a'); px(g, 35, 30, 4, 7, '#c2549a');
+    if (happy) { happyEye(g, 17, 30, '#3a1424'); happyEye(g, 26, 30, '#3a1424'); }
+    else if (blink) { px(g, 17, 31, 4, 1, '#3a1424'); px(g, 26, 31, 4, 1, '#3a1424'); }
+    else {
+      px(g, 17, 29, 4, 4, '#fff'); px(g, 26, 29, 4, 4, '#fff');
+      px(g, 18, 30, 2, 2, '#3a1424'); px(g, 27, 30, 2, 2, '#3a1424');
+      px(g, 16, 27, 5, 1, '#7a2a5a'); px(g, 26, 27, 5, 1, '#7a2a5a');
+    }
+    if (talk) { px(g, 21, 34, 6, 3, '#3a1424'); px(g, 22, 34, 2, 1, '#fff'); }
+    else px(g, 21, 36, 6, 1, '#3a1424');
+    if (talk || Math.sin(t * 9) > 0.5) {
+      const k = Math.floor(t * 6) % 3;
+      px(g, 8 + k * 2, 22 - k, 2, 2, '#d8a0ff'); px(g, 37 - k, 24 - k, 2, 2, '#d8a0ff');
+      px(g, 12 + k, 12 + k, 2, 2, '#b06aff');
+    }
+  }
+}
+
+// ⑦ 바위 골렘 꼬마 — 묵직한 바위 몸 + 이끼 어깨 + 호박색 눈 + 돌주먹
+function drawRockGolem(g, st) {
+  const { t, happy, hurt, talk, blink } = st;
+  px(g, 8, 43, 32, 2, 'rgba(0,0,0,0.38)');
+  const ST = hurt ? '#ffffff' : '#8f8270';
+  const ST_L = hurt ? '#ffffff' : '#b3a48c';
+  const ST_D = hurt ? '#ffffff' : '#5e5444';
+  px(g, 15, 38, 7, 5, ST_D); px(g, 26, 38, 7, 5, ST_D);
+  ellipse(g, 10, 32, 5.5, 6.5, ST_D); ellipse(g, 10, 32, 4.2, 5, ST);
+  ellipse(g, 38, 32, 5.5, 6.5, ST_D); ellipse(g, 38, 32, 4.2, 5, ST);
+  ellipse(g, 24, 31, 12, 11, ST_D);
+  ellipse(g, 24, 31, 10.5, 9.5, ST);
+  if (!hurt) {
+    ellipse(g, 21, 28, 4, 3, ST_L);
+    px(g, 28, 33, 4, 1, ST_D); px(g, 29, 34, 2, 2, ST_D);
+    ellipse(g, 24, 20, 12, 4.5, '#3f7a3a');
+    ellipse(g, 23, 19, 9, 3, '#5aa35a');
+    px(g, 17, 19, 3, 2, '#7fd67a'); px(g, 29, 18, 2, 2, '#7fd67a');
+    px(g, 16, 13, 16, 12, ST_D); px(g, 17, 14, 14, 10, ST);
+    px(g, 18, 14, 5, 2, ST_L);
+    if (happy) { px(g, 19, 19, 4, 2, '#ffe14a'); px(g, 25, 19, 4, 2, '#ffe14a'); }
+    else if (blink) { px(g, 19, 20, 4, 1, '#ffb020'); px(g, 25, 20, 4, 1, '#ffb020'); }
+    else { px(g, 19, 18, 4, 3, '#ffd24a'); px(g, 25, 18, 4, 3, '#ffd24a'); px(g, 20, 19, 2, 1, '#fff7c0'); px(g, 26, 19, 2, 1, '#fff7c0'); }
+    if (talk) px(g, 21, 23, 6, 2, '#2a2014'); else px(g, 22, 24, 4, 1, '#2a2014');
+    const k = Math.floor(t * 4) % 2;
+    px(g, 6, 40 + k, 2, 2, ST_L); px(g, 40, 41 - k, 2, 2, ST_L);
+  }
+}
+
+// ⑧ 별빛 슬라임 — 말랑 보랏빛 몸속을 도는 별들 + 통통 얼굴
+function drawStarSlime(g, st) {
+  const { t, happy, hurt, talk, blink } = st;
+  const sq = Math.sin(t * 5) * 1.2;
+  px(g, 10, 43, 28, 2, 'rgba(0,0,0,0.32)');
+  const C1 = hurt ? '#ffffff' : '#8a5ae0';
+  const C2 = hurt ? '#ffffff' : '#c9a0ff';
+  ellipse(g, 24, 34 + sq * 0.4, 15 + sq * 0.6, 10 - sq * 0.4, '#2a1a5a');
+  ellipse(g, 24, 34 + sq * 0.4, 13.5 + sq * 0.6, 8.8 - sq * 0.4, C1);
+  if (!hurt) {
+    ellipse(g, 24, 36 + sq * 0.4, 10, 5.5, C2);
+    ellipse(g, 18, 29 + sq * 0.4, 4, 2.6, 'rgba(255,255,255,0.55)');
+    const s1 = Math.floor(t * 3) % 4;
+    for (let i = 0; i < 4; i++) {
+      const a = t * 1.2 + i * Math.PI / 2;
+      const sx = 24 + Math.cos(a) * 8, sy = 34 + Math.sin(a) * 4 + sq * 0.4;
+      px(g, Math.round(sx) - 1, Math.round(sy) - 3, 2, 6, '#fff7b0'); px(g, Math.round(sx) - 3, Math.round(sy) - 1, 6, 2, '#fff7b0');
+      px(g, Math.round(sx) - 1, Math.round(sy) - 1, 2, 2, i % 2 === s1 % 2 ? '#ffe14a' : '#ffffff');
+    }
+    if (happy) { happyEye(g, 18, 31, '#24124a'); happyEye(g, 26, 31, '#24124a'); }
+    else if (blink) { px(g, 18, 33, 5, 1, '#24124a'); px(g, 26, 33, 5, 1, '#24124a'); }
+    else { px(g, 18, 31, 4, 5, '#24124a'); px(g, 27, 31, 4, 5, '#24124a'); px(g, 19, 32, 2, 2, '#fff'); px(g, 28, 32, 2, 2, '#fff'); }
+    if (talk) { ellipse(g, 24, 38 + sq * 0.4, 3, 2.2, '#24124a'); } else { px(g, 22, 38 + sq * 0.4, 4, 1, '#24124a'); }
+    px(g, 38, 22, 2, 2, '#fff7b0'); px(g, 9, 24, 1, 1, '#ffe14a');
+  }
+}
+
+// ⑨ 유령 등불 — 금등불 틀 안에서 반짝이는 푸른 불꽃 유령
+function drawGhostLantern(g, st) {
+  const { t, happy, hurt, talk, blink } = st;
+  const bob = Math.round(Math.sin(t * 3) * 1.5);
+  px(g, 17, 43, 14, 2, 'rgba(0,0,0,0.3)');
+  px(g, 22, 7 + bob, 4, 2, '#c9a03a'); px(g, 20, 9 + bob, 2, 2, '#c9a03a'); px(g, 26, 9 + bob, 2, 2, '#c9a03a');
+  px(g, 16, 12 + bob, 16, 3, '#3a3a6a'); px(g, 15, 15 + bob, 18, 22, '#26264a'); px(g, 14, 36 + bob, 20, 3, '#3a3a6a');
+  const c1 = hurt ? '#ffffff' : '#57b8ff';
+  const c2 = hurt ? '#ffffff' : '#c8f0ff';
+  ellipse(g, 24, 26 + bob, 7, 8, c1);
+  if (!hurt) {
+    ellipse(g, 24, 27 + bob, 4.5, 5, c2);
+    px(g, 23, 13 + bob, 2, 6, c1); px(g, 22, 11 + bob, 2, 3, c2);
+    px(g, 19, 19 + bob, 2, 2, c1); px(g, 27, 18 + bob, 2, 2, c1);
+    if (happy) { happyEye(g, 20, 24 + bob, '#0c2a4a'); happyEye(g, 26, 24 + bob, '#0c2a4a'); }
+    else if (blink) { px(g, 21, 25 + bob, 2, 1, '#0c2a4a'); px(g, 27, 25 + bob, 2, 1, '#0c2a4a'); }
+    else { px(g, 20, 24 + bob, 2, 3, '#0c2a4a'); px(g, 26, 24 + bob, 2, 3, '#0c2a4a'); px(g, 20, 24 + bob, 1, 1, '#fff'); }
+    if (talk) px(g, 22, 29 + bob, 4, 3, '#0c2a4a'); else px(g, 23, 30 + bob, 2, 1, '#0c2a4a');
+    const k = Math.floor(t * 5) % 3;
+    px(g, 8 + k, 20 + bob + k, 2, 2, '#8fd8ff'); px(g, 37 - k, 30 + bob - k, 2, 2, '#8fd8ff');
+    px(g, 12, 34 + bob - k, 1, 1, '#c8f0ff');
+  }
+}
+
+// ⑩ 번개 박쥐 — 번쩍이는 지그재그 날개 + 노란 눈 + 스파크
+function drawThunderBat(g, st) {
+  const { t, happy, hurt, talk, blink } = st;
+  const flap = Math.round(Math.sin(t * 16) * 3);
+  px(g, 14, 43, 20, 2, 'rgba(0,0,0,0.32)');
+  const W = hurt ? '#ffffff' : '#7a5ad8';
+  const W_D = hurt ? '#ffffff' : '#3a2a7a';
+  if (!hurt) {
+    for (let i = 0; i < 5; i++) px(g, 12 - i * 2, 20 - flap + i * 3, 3, 4, W);
+    px(g, 3, 16 - flap, 8, 3, '#ffe14a'); px(g, 1, 22 - flap, 6, 3, W);
+    for (let i = 0; i < 5; i++) px(g, 33 + i * 2, 20 - flap + i * 3, 3, 4, W);
+    px(g, 36, 22 - flap, 6, 3, W); px(g, 40, 16 - flap, 6, 3, '#ffe14a');
+  }
+  ellipse(g, 24, 29, 8.5, 9, W_D);
+  ellipse(g, 24, 29, 7, 7.5, hurt ? '#ffffff' : '#5a3ab8');
+  if (!hurt) {
+    px(g, 17, 15, 3, 7, W_D); px(g, 18, 14, 2, 4, '#ffe14a'); px(g, 28, 15, 3, 7, W_D); px(g, 28, 14, 2, 4, '#ffe14a');
+    if (happy) { happyEye(g, 19, 25, '#ffe14a'); happyEye(g, 25, 25, '#ffe14a'); }
+    else if (blink) { px(g, 19, 27, 4, 1, '#ffe14a'); px(g, 25, 27, 4, 1, '#ffe14a'); }
+    else { px(g, 19, 25, 4, 4, '#ffe14a'); px(g, 25, 25, 4, 4, '#ffe14a'); px(g, 20, 26, 2, 2, '#2a145a'); px(g, 26, 26, 2, 2, '#2a145a'); px(g, 18, 23, 5, 1, '#2a145a'); px(g, 25, 23, 5, 1, '#2a145a'); }
+    if (talk) { px(g, 21, 32, 6, 3, '#1a0a3a'); px(g, 22, 32, 1, 2, '#ffffff'); px(g, 25, 32, 1, 2, '#ffffff'); }
+    else { px(g, 22, 33, 4, 1, '#1a0a3a'); }
+    px(g, 21, 37, 2, 4, W_D); px(g, 25, 37, 2, 4, W_D);
+    const k = Math.floor(t * 10) % 3;
+    px(g, 6 + k * 3, 34 - k, 2, 2, '#ffe14a'); px(g, 40 - k * 2, 33 - k, 2, 2, '#fff8c0'); px(g, 24, 10 + (k % 2), 1, 2, '#ffe14a');
+  }
+}
+
+// ⑪ 바람 여우 — 회오리 꼬리 + 하늘빛 털 + 바람결
+function drawWindFox(g, st) {
+  const { t, happy, hurt, talk, blink } = st;
+  px(g, 10, 43, 28, 2, 'rgba(0,0,0,0.32)');
+  const C = hurt ? '#ffffff' : '#e8f6ff';
+  const C2 = hurt ? '#ffffff' : '#7fd6e8';
+  const D = hurt ? '#ffffff' : '#2a5a7a';
+  if (!hurt) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 1.7 + t * 2.2;
+      const r = 4 + i * 0.9;
+      px(g, Math.round(8 + Math.cos(a) * r * 0.9), Math.round(31 + Math.sin(a) * r * 0.8), 3, 3, i % 3 === 0 ? '#e0fbff' : C2);
+    }
+    px(g, 2, 24, 3, 3, '#bfeaff');
+    px(g, 19, 37, 3, 6, '#5ab6d0'); px(g, 26, 37, 3, 6, '#5ab6d0'); px(g, 31, 36, 3, 5, '#5ab6d0');
+  }
+  ellipse(g, 24, 32, 10, 7, D);
+  ellipse(g, 24, 32, 8.5, 5.5, C);
+  if (!hurt) ellipse(g, 27, 30, 4, 3, C2);
+  ellipse(g, 33, 23, 7, 6.5, D);
+  ellipse(g, 33, 23, 5.8, 5.2, C);
+  if (!hurt) {
+    px(g, 27, 14, 4, 6, C2); px(g, 34, 13, 4, 6, C2); px(g, 28, 15, 2, 3, '#ffd8e8'); px(g, 35, 14, 2, 3, '#ffd8e8');
+    if (happy) { happyEye(g, 30, 22, '#16344a'); happyEye(g, 35, 22, '#16344a'); }
+    else if (blink) { px(g, 31, 23, 3, 1, '#16344a'); px(g, 36, 23, 3, 1, '#16344a'); }
+    else { px(g, 31, 21, 2, 3, '#16344a'); px(g, 36, 21, 2, 3, '#16344a'); }
+    px(g, 39, 24, 2, 2, '#16344a');
+    if (talk) px(g, 36, 27, 4, 3, '#16344a'); else px(g, 36, 27, 4, 1, '#16344a');
+    const k = Math.floor(t * 5) % 3;
+    px(g, 42 - k, 16 + k, 4, 1, '#9fe8ff'); px(g, 40, 36 - k, 5, 1, '#bfeaff');
+  }
+}
+
+// ⑫ 황금 기사 인형 — 황금 투구·갑옷·방패·창 + 붉은 벼슬 + 푸른 눈
+function drawGoldKnight(g, st) {
+  const { t, happy, hurt, talk, blink } = st;
+  px(g, 10, 43, 28, 2, 'rgba(0,0,0,0.36)');
+  const G = hurt ? '#ffffff' : '#e8b83a';
+  const GL = hurt ? '#ffffff' : '#ffd86a';
+  const GD = hurt ? '#ffffff' : '#8a6418';
+  px(g, 17, 37, 6, 6, GD); px(g, 25, 37, 6, 6, GD);
+  px(g, 18, 38, 4, 4, G); px(g, 26, 38, 4, 4, G);
+  // 창
+  px(g, 38, 8, 2, 34, hurt ? '#fff' : '#c9b48a');
+  px(g, 37, 5, 4, 5, hurt ? '#fff' : '#e8e4ff'); px(g, 38, 3, 2, 3, hurt ? '#fff' : '#ffffff');
+  // 몸통 갑옷
+  ellipse(g, 24, 31, 9.5, 9, GD);
+  ellipse(g, 24, 31, 8, 7.5, G);
+  if (!hurt) {
+    px(g, 23, 27, 3, 3, '#7fe3ff'); px(g, 22, 36, 5, 1, GL);
+    px(g, 16, 19, 5, 6, GD); px(g, 28, 19, 5, 6, GD);
+    px(g, 17, 20, 3, 4, GL); px(g, 29, 20, 3, 4, GL);
+  }
+  // 방패 (왼쪽)
+  px(g, 7, 25, 10, 15, hurt ? '#fff' : '#3a2a10');
+  px(g, 8, 26, 8, 13, GD);
+  if (!hurt) { px(g, 9, 27, 6, 2, '#ffd24a'); px(g, 11, 27, 2, 11, '#ffd24a'); px(g, 9, 33, 6, 2, '#ffd24a'); }
+  // 투구
+  ellipse(g, 24, 20, 8, 8, GD);
+  ellipse(g, 24, 20, 6.8, 6.8, hurt ? '#ffffff' : '#ffd24a');
+  if (!hurt) {
+    px(g, 23, 8, 2, 7, '#e8503a'); px(g, 22, 9, 4, 3, '#ff6a5a');
+    px(g, 18, 20, 12, 4, '#2a2010');
+    if (happy) { happyEye(g, 19, 20, '#7fe3ff'); happyEye(g, 26, 20, '#7fe3ff'); }
+    else if (blink) { px(g, 20, 22, 3, 1, '#7fe3ff'); px(g, 26, 22, 3, 1, '#7fe3ff'); }
+    else { px(g, 20, 21, 3, 2, '#7fe3ff'); px(g, 26, 21, 3, 2, '#7fe3ff'); px(g, 20, 21, 1, 1, '#fff'); px(g, 26, 21, 1, 1, '#fff'); }
+    if (talk) px(g, 22, 24, 5, 2, '#7fe3ff'); else px(g, 21, 25, 7, 1, '#8a6418');
+    const k = Math.floor(t * 4) % 3;
+    px(g, 36 - k, 12 + k, 2, 2, '#fff7c0'); px(g, 13 + k, 15 - k, 1, 1, '#fff7c0');
+  }
+}
+
 const ENEMY_DRAW = {
   fish: drawFish, frog: drawFrog, fly: drawFly, icegoblin: drawIceGoblin, firegoblin: drawFireGoblin,
+  crystal_snail: drawCrystalSnail, mushroom_goblin: drawMushroomGoblin, rock_golem: drawRockGolem, star_slime: drawStarSlime,
+  ghost_lantern: drawGhostLantern, thunder_bat: drawThunderBat, wind_fox: drawWindFox, gold_knight: drawGoldKnight,
   defender: drawDefender, bee_final: drawBeeFinal, user: drawUser,
   queen_bee: drawQueenBee, bee_god: drawBeeGod, infinity_bee: drawInfinityBee,
 };
 
 // 도전 단계 보스는 더 큰 도트 캔버스(56·64)로 그려 디테일을 살린다.
 export const SPRITE_SIZE = { queen_bee: 56, bee_god: 56, infinity_bee: 64 };
+// 등록된 전투 스프라이트 id 목록 (테스트에서 신규 몬스터 스프라이트 등록 여부 검증)
+export const ENEMY_SPRITE_IDS = Object.keys(ENEMY_DRAW);
 
 let _off = null, _offCtx = null;
 
@@ -1296,40 +1549,40 @@ function heroChibi(ctx, x, y, dir, frame, pal, t) {
   // 옆모습 좌우 반전(거울) 헬퍼 — sx=1 이면 그대로, sx=-1 이면 x 를 뒤집는다
   const MR = (rx, ry, w, h, fill, ol = OL) => R(sx > 0 ? rx : -(rx + w - 1), ry, w, h, fill, ol);
   const mx = (v) => (sx > 0 ? v : -v);
-  // 도톰한 네모 팔·다리 — 5px 두께 외곽선 + 3px 두께 색 채움 (지우 님 손그림의 반듯한 네모 팔다리)
+  // ?v=4 슬림 네모 팔·다리 — 4px 두께 외곽선 + 2px 두께 색 채움 (?v=4보다 한 단계 가늘고 짧게, ?v=2보다는 도톰)
   const limb = (x1, y1, x2, y2, fill) => {
-    tline(ctx, px0 + Math.round(x1), py0 + Math.round(y1), px0 + Math.round(x2), py0 + Math.round(y2), 5, OL);
-    tline(ctx, px0 + Math.round(x1), py0 + Math.round(y1), px0 + Math.round(x2), py0 + Math.round(y2), 3, fill);
+    tline(ctx, px0 + Math.round(x1), py0 + Math.round(y1), px0 + Math.round(x2), py0 + Math.round(y2), 4, OL);
+    tline(ctx, px0 + Math.round(x1), py0 + Math.round(y1), px0 + Math.round(x2), py0 + Math.round(y2), 2, fill);
   };
   const bodyC = pal.body, legC = pal.legs, armC = pal.sleeve || pal.body, hairC = pal.hair;
 
-  // 그림자 (넓어진 팔다리·자세에 맞춰 18px)
+  // 그림자 (?v=4 슬림한 다리 폭에 맞춰 16px)
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
-  ctx.fillRect(px0 - 9, py0 - 1, 18, 2);
+  ctx.fillRect(px0 - 8, py0 - 1, 16, 2);
 
   // 몸통 공통 치수: x -5..5 (11px) · y -17..-8 (10px)
-  // 팔 공통 치수: 폭 5px · 길이 12px (y -16..-5) — 몸통 안쪽에 1px 겹쳐 그린 뒤 몸통이 덮어 틈 없이 딱 붙는다
-  // 다리 공통 치수: 폭 5px · 길이 9px (y -8..0) — 몸통 아래에 겹쳐 그려 허리에서 이어진다
+  // ?v=4 팔 공통 치수: 폭 4px · 길이 10px (y -16..-7) — 몸통 안쪽에 1px 겹쳐 그려 틈 없이 딱 붙는다
+  // ?v=4 다리 공통 치수: 폭 4px · 길이 8px (y -8..-1) — 몸통 아래에 1px 겹쳐 그려 허리에서 이어진다
 
   if (side) {
     // ── 옆모습 (오른쪽: sx=1 / 왼쪽: sx=-1) ──
     if (pal.cape) MR(-9, -16, 4, 13, pal.cape);
     if (walking) {
-      // 3) 움직일 때 1(옆모습): 두 다리 V자로 크게 벌리고, 두 팔 앞뒤로 사선 스윙
-      limb(mx(-2), -10, mx(alt ? -4 : -7), -2, legC);
-      limb(mx(2), -10, mx(alt ? 4 : 7), -2, legC);
-      limb(mx(-2), -15, mx(-7), alt ? -9 : -11, armC);
-      limb(mx(2), -15, mx(7), alt ? -11 : -9, armC);
+      // 3) 움직일 때 1(옆모습): 두 다리 V자로 벌리고, 두 팔 앞뒤로 사선 스윙 (?v=4 슬림)
+      limb(mx(-2), -9, mx(alt ? -4 : -6), -2, legC);
+      limb(mx(2), -9, mx(alt ? 4 : 6), -2, legC);
+      limb(mx(-2), -15, mx(-6), alt ? -10 : -12, armC);
+      limb(mx(2), -15, mx(6), alt ? -12 : -10, armC);
     } else {
-      // 1) 대기(옆모습): 다리 2개 나란히
-      MR(-5, -8, 5, 9, legC); MR(1, -8, 5, 9, legC);
+      // 1) 대기(옆모습): 다리 2개 나란히 (?v=4 폭 4·길이 8)
+      MR(-4, -8, 4, 8, legC); MR(1, -8, 4, 8, legC);
     }
     // 반듯한 직사각형 몸통
     R(-5, -17, 11, 10, bodyC);
     if (pal.knitRib) { ctx.fillStyle = '#d99a1c'; ctx.fillRect(px0 - 4, py0 - 13, 9, 1); ctx.fillRect(px0 - 4, py0 - 10, 9, 1); }
     if (pal.armor) { R(-1, -15, 3, 5, '#e8503a'); ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 4, py0 - 10, 9, 1); }
     if (pal.vest) { ctx.fillStyle = '#ffe14a'; ctx.fillRect(px0 - 4, py0 - 14, 9, 2); ctx.fillStyle = '#fff7c0'; ctx.fillRect(px0 - 2, py0 - 13, 1, 1); }
-    if (!walking) MR(3, -16, 5, 12, armC);  // 대기: 도톰한 팔 하나를 몸통 앞쪽에 붙여 내림
+    if (!walking) MR(3, -16, 4, 10, armC);  // 대기: 슬림한 팔 하나를 몸통 앞쪽에 1px 겹쳐 붙여 내림
     // 머리 (둥근 타원)
     ellipse(ctx, px0 + sx, py0 - 22, 6.2, 6.2, OL);
     ellipse(ctx, px0 + sx, py0 - 22, 5.2, 5.2, pal.skin);
@@ -1347,18 +1600,18 @@ function heroChibi(ctx, x, y, dir, frame, pal, t) {
   if (pal.cape) R(-7, -16, 15, 14, pal.cape);
   if (pal.quiver) { R(5, -20, 4, 10, '#8a5a2b'); ctx.fillStyle = '#efe6c8'; ctx.fillRect(px0 + 6, py0 - 23, 1, 3); ctx.fillRect(px0 + 8, py0 - 23, 1, 3); }
   if (walking) {
-    // 4) 움직일 때 2: 한쪽 팔 위로 치켜들고 반대쪽 팔 아래로, 한쪽 다리 들고 반대쪽 다리로 디디기
+    // 4) 움직일 때 2: 한쪽 팔 위로 치켜들고 반대쪽 팔 아래로, 한쪽 다리 들고 반대쪽 다리로 디디기 (?v=4 슬림)
     if (!alt) {
-      limb(-2, -10, -5, -5, legC); limb(2, -10, 3, -2, legC);
-      limb(-3, -15, -7, -6, armC); limb(3, -15, 8, -21, armC);
+      limb(-2, -9, -4, -4, legC); limb(2, -9, 3, -2, legC);
+      limb(-3, -15, -6, -7, armC); limb(3, -15, 7, -19, armC);
     } else {
-      limb(-2, -10, -3, -2, legC); limb(2, -10, 5, -5, legC);
-      limb(-3, -15, -8, -21, armC); limb(3, -15, 7, -6, armC);
+      limb(-2, -9, -3, -2, legC); limb(2, -9, 4, -4, legC);
+      limb(-3, -15, -7, -19, armC); limb(3, -15, 6, -7, armC);
     }
   } else {
-    // 2) 앞 대기: 도톰한 양팔 가지런히 옆으로(몸통에 1px 겹쳐 틈 없음), 다리 나란히
-    R(-9, -16, 5, 12, armC); R(5, -16, 5, 12, armC);
-    R(-5, -8, 5, 9, legC); R(1, -8, 5, 9, legC);
+    // 2) 앞 대기: 슬림한 양팔 가지런히 옆으로(몸통에 1px 겹쳐 틈 없음), 다리 나란히 (?v=4 폭 4·길이 10/8)
+    R(-8, -16, 4, 10, armC); R(5, -16, 4, 10, armC);
+    R(-4, -8, 4, 8, legC); R(1, -8, 4, 8, legC);
   }
   // 반듯한 직사각형 몸통
   R(-5, -17, 11, 10, bodyC);

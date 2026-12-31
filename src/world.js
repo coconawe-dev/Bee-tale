@@ -1,6 +1,6 @@
 // Bee-tale 오버월드 순수 로직 — 타일 충돌, 이동, 출구/트리거, 상호작용, 조우 선택
-import { TILE, PLAYER_SPEED, ENC_STEP, ENC_MIN_DIST, ENC_CHANCE, ZONE_ENCOUNTERS } from './config.js?v=3';
-import { ZONES, tileAt, isSolidTile, mapWidth, mapHeight } from './maps.js?v=3';
+import { TILE, PLAYER_SPEED, ENC_STEP, ENC_MIN_DIST, ENC_CHANCE, ZONE_ENCOUNTERS } from './config.js?v=4';
+import { ZONES, tileAt, isSolidTile, mapWidth, mapHeight } from './maps.js?v=4';
 
 export const FEET_HW = 5;   // 플레이어 발판 반폭
 export const FEET_HH = 4;   // 플레이어 발판 반높이
@@ -17,6 +17,7 @@ export function getSolids(zone) {
     else if (o.type === 'save') arr.push({ x: o.x - 5, y: o.y - 4, w: 10, h: 6, src: o });
     else if (o.type === 'sign') arr.push({ x: o.x - 5, y: o.y - 4, w: 10, h: 6, src: o });
     else if (o.type === 'statue') arr.push({ x: o.x - 8, y: o.y - 8, w: 16, h: 10, src: o });
+    else if (o.type === 'chest') arr.push({ x: o.x - 6, y: o.y - 4, w: 12, h: 7, src: o });
   }
   solidsCache.set(zone.id, arr);
   return arr;
@@ -81,7 +82,7 @@ export function checkTrigger(zone, x, y, flags = {}) {
 const FACE_DX = { left: -1, right: 1, up: 0, down: 0 };
 const FACE_DY = { left: 0, right: 0, up: -1, down: 1 };
 
-const INTERACT_TYPES = new Set(['npc', 'sign', 'save', 'statue', 'final']);
+const INTERACT_TYPES = new Set(['npc', 'sign', 'save', 'statue', 'final', 'chest']);
 
 // 바라보는 방향에서 가장 가까운 상호작용 대상 찾기
 export function pickInteractable(zone, x, y, dir) {

@@ -2,7 +2,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=3`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
 const OUT = '/workspace/render-local/beetale-qa';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -134,7 +134,7 @@ await sleep(150);
 await page.screenshot({ path: `${OUT}/11-hud-badge-pacifist.png` });
 
 // 동쪽 출구 → 수정빛 회랑 (랜덤 조우)
-await page.evaluate(() => { __beetale.player.x = 296; __beetale.player.y = 120; __beetale.player.dir = 'right'; });
+await page.evaluate(() => { const z = __beetale.zone; const ex = z.objects.find((o) => o.type === 'exit' && o.to === 'honey_corridor'); __beetale.player.x = ex.x - 26; __beetale.player.y = ex.y + 8; __beetale.player.dir = 'right'; __beetale.encMeter.grace = 99999; __beetale.roamers = []; });
 await page.keyboard.down('ArrowRight'); await sleep(420); await page.keyboard.up('ArrowRight');
 await sleep(200);
 check((await st()).zone === 'honey_corridor', '동쪽 출구 → 수정빛 회랑 전환');
@@ -142,8 +142,14 @@ await page.screenshot({ path: `${OUT}/12-corridor.png` });
 // * 타일을 걸어 랜덤 조우 (프록/날파리)
 await page.evaluate(() => { __beetale.encFx = null; __beetale.input.edges.length = 0; });
 let encountered = false;
-for (let i = 0; i < 60 && !encountered; i++) {
-  await page.evaluate(() => { __beetale.player.x = 56; __beetale.player.y = 44; __beetale.encMeter.grace = 0; __beetale.encMeter.dist = 185; });
+for (let i = 0; i < 80 && !encountered; i++) {
+  await page.evaluate(() => {
+    const z = __beetale.zone, R = z.rows; let spot = null;
+    for (let y = 1; y < R.length - 2 && !spot; y++) for (let x = 1; x < R[0].length - 2; x++) if (R[y][x] === '*' && R[y + 1][x] === '*') { spot = { x, y }; break; }
+    __beetale.roamers = [];
+    __beetale.player.x = spot.x * 16 + 8; __beetale.player.y = spot.y * 16 + 12;
+    __beetale.encMeter.grace = 0; __beetale.encMeter.dist = 70 - 4;
+  });
   await page.keyboard.down('ArrowDown'); await sleep(130); await page.keyboard.up('ArrowDown');
   await sleep(40);
   encountered = await page.evaluate(() => __beetale.mode === 'battle' || !!__beetale.encFx);
@@ -152,10 +158,10 @@ check(encountered, '인카운터 타일 걷기 → 랜덤 조우 "!" 연출 → 
 await page.waitForFunction(() => __beetale.mode === 'battle' && __beetale.battle && __beetale.battle.phase === 'msg', null, { timeout: 8000 }).catch(() => {});
 await sleep(250);
 const eid = (await st()).b && (await st()).b.enemyId;
-check(['frog', 'fly'].includes(eid), `수정빛 회랑 조우 적 = 몹1 (${eid})`);
+check(['frog', 'fly', 'crystal_snail', 'star_slime', 'ghost_lantern'].includes(eid), `수정빛 회랑 조우 적 = 회랑 몬스터 (${eid})`);
 await page.screenshot({ path: `${OUT}/13-mob1-battle.png` });
 const introMob = await page.evaluate(() => __beetale.battle.msgs[0]);
-check(/개굴개굴|위잉위잉/.test(introMob), `몹1 등장 대사 확인: "${introMob}"`);
+check(/개굴개굴|위잉위잉|반짝, 반짝|통통|불 좀 꺼/.test(introMob), `몬스터 등장 대사 확인: "${introMob}"`);
 // 메뉴 → FIGHT
 for (let i = 0; i < 8; i++) { if ((await st()).b.phase === 'menu') break; await page.evaluate(() => { const bt = __beetale.battle; if (bt && bt.phase === 'msg') bt.msgDone = true; }); await press('z', 90); }
 await page.evaluate(() => { __beetale.battle.cmdIdx = 0; });

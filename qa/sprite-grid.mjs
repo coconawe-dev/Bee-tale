@@ -6,7 +6,7 @@ import path from 'node:path';
 const PORT = process.env.QA_PORT || 8891;
 const OUT = process.env.OUT_DIR || '/workspace/render-local/beetale-hero';
 fs.mkdirSync(OUT, { recursive: true });
-const V = process.env.QA_V || '3';
+const V = process.env.QA_V || '4';
 
 const html = `<!DOCTYPE html><html><body style="margin:0;background:#cfc6b4">
 <canvas id="c" width="2000" height="1300"></canvas>
@@ -44,7 +44,7 @@ window.gridNpcs = function () {
   });
   ctx.restore();
 };
-const eIds = ['fish', 'frog', 'fly', 'icegoblin', 'firegoblin', 'defender', 'bee_final', 'user', 'queen_bee', 'bee_god', 'infinity_bee'];
+const eIds = ['fish', 'frog', 'fly', 'icegoblin', 'firegoblin', 'crystal_snail', 'mushroom_goblin', 'rock_golem', 'star_slime', 'ghost_lantern', 'thunder_bat', 'wind_fox', 'gold_knight', 'defender', 'bee_final', 'user', 'queen_bee', 'bee_god', 'infinity_bee'];
 window.__enemies = eIds;
 window.gridEnemies = function (idx) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);

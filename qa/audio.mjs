@@ -3,7 +3,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=3`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
 const OUT = '/workspace/render-local/beetale-audio';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -77,7 +77,8 @@ const fmt = (m) => `peak ${m.peak.toFixed(4)} · avg ${m.avg.toFixed(4)} · peak
 
 // 3) 트랙별 BGM RMS (타이틀/오버월드/마을/일반전투/보스/승리/게임오버/도전 보스 2곡)
 const TRACKS_EXPECT = ['title', 'overworld', 'village', 'battle', 'boss', 'victory', 'gameover',
-  'tut_fish', 'mob_frog', 'mob_fly', 'mob_ice', 'mob_fire', 'boss_defender', 'boss_bee', 'boss_user', 'boss_god', 'extra_boss', 'infinity'];
+  'tut_fish', 'mob_frog', 'mob_fly', 'mob_ice', 'mob_fire', 'boss_defender', 'boss_bee', 'boss_user', 'boss_god', 'extra_boss', 'infinity',
+  'mob_snail', 'mob_shroom', 'mob_golem', 'mob_slime', 'mob_lantern', 'mob_bat', 'mob_fox', 'mob_knight'];
 const trackRms = {};
 for (const id of TRACKS_EXPECT) {
   await ev((tid) => { const a = __beetale.audio; a.stopBgm(); a.playBgm(tid); }, id);
@@ -99,7 +100,10 @@ const owRms = await measure(900);
 check(owRms.peak > 0.02, `오버월드 BGM 실측: ${fmt(owRms)}`);
 
 const bossBgm = {};
-for (const [eid, expect] of [['tutorial_fish', 'tut_fish'], ['frog', 'mob_frog'], ['fly', 'mob_fly'], ['icegoblin', 'mob_ice'], ['firegoblin', 'mob_fire'], ['defender', 'boss_defender'], ['bee_final', 'boss_bee'], ['user', 'boss_user'], ['queen_bee', 'extra_boss'], ['bee_god', 'boss_god'], ['infinity_bee', 'infinity']]) {
+for (const [eid, expect] of [['tutorial_fish', 'tut_fish'], ['frog', 'mob_frog'], ['fly', 'mob_fly'], ['icegoblin', 'mob_ice'], ['firegoblin', 'mob_fire'],
+  ['crystal_snail', 'mob_snail'], ['mushroom_goblin', 'mob_shroom'], ['rock_golem', 'mob_golem'], ['star_slime', 'mob_slime'],
+  ['ghost_lantern', 'mob_lantern'], ['thunder_bat', 'mob_bat'], ['wind_fox', 'mob_fox'], ['gold_knight', 'mob_knight'],
+  ['defender', 'boss_defender'], ['bee_final', 'boss_bee'], ['user', 'boss_user'], ['queen_bee', 'extra_boss'], ['bee_god', 'boss_god'], ['infinity_bee', 'infinity']]) {
   await ev((e) => { __beetale.startBattle(e, { seed: 3 }); }, eid);
   await sleep(650); // 등장 효과음 포함 구간
   const info = await ev(() => ({ track: __beetale.audio.trackId, playing: __beetale.audio.isPlaying, playingTrack: __beetale.audio.playingTrack }));

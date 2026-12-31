@@ -1,27 +1,27 @@
 // Bee-tale 메인 게임 루프 — 오버월드/대화/상점/메뉴/전투/엔딩/입력/레이아웃
-import { VW, VH, TILE, PLAYER_SPEED, ITEMS, ITEM_MAX, SHOP_STOCK, ENC_MIN_DIST, ENC_STEP, SAVE_KEY, ROUTE_LABEL, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG, CHARACTERS, CHARACTER_IDS, CHARACTER_KEY, charFor, charIndexOf, statsForChar, statsForLv } from './config.js?v=3';
-import { ZONES, mapWidth, mapHeight } from './maps.js?v=3';
+import { VW, VH, TILE, PLAYER_SPEED, ITEMS, ITEM_MAX, SHOP_STOCK, ENC_MIN_DIST, ENC_STEP, SAVE_KEY, ROUTE_LABEL, EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG, CHARACTERS, CHARACTER_IDS, CHARACTER_KEY, charFor, charIndexOf, statsForChar, statsForLv, ROAMER_COUNTS, ENEMIES } from './config.js?v=4';
+import { ZONES, mapWidth, mapHeight, tileAt } from './maps.js?v=4';
 import {
   NPCS, OPENING_LINES, OPENING_TEXT, ENDINGS, CREDITS, DEFENDER_INTRO_LINES, BEE_INTRO_LINES,
   BEE_SPARE_TEXT, USER_INTRO_LINES, USER_KILL_TEXT, ROUTE_LOCKED, DEFENDER_AFTER,
   CHAMPION_ENDING, EXTRA_CLEAR_LINES, EXTRA_UNLOCK_NOTICE, resolveRoute,
-} from './story.js?v=3';
-import { stripRich } from './text.js?v=3';
+} from './story.js?v=4';
+import { stripRich } from './text.js?v=4';
 import {
   defaultSave, loadFromStorage, saveToStorage, hasSave, saveSummary,
   isExtraUnlocked, extraStageUnlocked, extraStageCleared, extraProgressOf,
-} from './save.js?v=3';
-import { createTouchGuard } from './touchguard.js?v=3';
+} from './save.js?v=4';
+import { createTouchGuard } from './touchguard.js?v=4';
 import {
   moveWithCollision, clampCamera, checkExit, checkTrigger, pickInteractable,
-  createEncounterMeter, stepEncounterMeter, tileUnder,
-} from './world.js?v=3';
-import * as B from './battle.js?v=3';
-import { AudioEngine } from './audio.js?v=3';
+  createEncounterMeter, stepEncounterMeter, tileUnder, pickEncounter,
+} from './world.js?v=4';
+import * as B from './battle.js?v=4';
+import { AudioEngine } from './audio.js?v=4';
 import {
   Renderer, renderOverworld, renderBattle, renderTitle, renderIntro, renderShop,
   renderPauseMenu, renderGameOver, renderEnding, renderExtraSelect, renderCharSelect,
-} from './render.js?v=3';
+} from './render.js?v=4';
 
 const NPC_PITCH = { arom: 2, jangdol: -1, monggeul: 1, kongi: 3, wing: 2, guard: -2 };
 const DIR_VEC = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
@@ -47,6 +47,9 @@ export class Game {
     this.gameover = null;
     this.encFx = null;
     this.encMeter = createEncounterMeter();
+    // ?v=4 맵 위를 돌아다니는 몬스터 심볼들 (안전 구역인 고요한 지하 마을은 0마리)
+    this.roamers = [];
+    this.roamT = 9;
     this.zoneBannerT = 0;
     this.toastMsg = null;
     this.timers = [];
@@ -485,9 +488,88 @@ export class Game {
     this.state.zone = zoneId;
     this.encMeter = createEncounterMeter();
     this.encMeter.grace = 40;
+    this.roamT = 9;
+    this.spawnRoamers();
     this.zoneBannerT = opts.banner === false ? 0 : 2.6;
     this.updateCamera();
     this.audio.playBgm(this.zone.music);
+  }
+
+  // ── ?v=4 맵 위 몬스터 로머 ──────────────────────────────────
+  // '*' 서식지 타일 위를 천천히 돌아다니는 몬스터 심볼. 닿으면 그 몬스터와 바로 전투!
+  // 꽃밭은 튜토리얼(간고등어) 완료 전에는 나오지 않고, 고요한 지하 마을은 안전 구역이라 0마리.
+  spawnRoamers(reset = true) {
+    const zone = this.zone;
+    if (!zone) return;
+    if (reset) this.roamers = [];
+    const count = ROAMER_COUNTS[zone.id] || 0;
+    if (!count) return;
+    if (zone.id === 'flower_field' && !(this.state && this.state.flags.tutorial_done)) return;
+    const rows = zone.rows;
+    const tiles = [];
+    for (let y = 1; y < rows.length - 1; y++) {
+      for (let x = 1; x < rows[0].length - 1; x++) if (rows[y][x] === '*') tiles.push({ x, y });
+    }
+    if (!tiles.length) return;
+    let guard = 0;
+    while (this.roamers.length < count && guard++ < count * 60) {
+      const t = tiles[Math.floor(Math.random() * tiles.length)];
+      const px = t.x * TILE + TILE / 2, py = t.y * TILE + TILE / 2;
+      if (Math.hypot(px - this.player.x, py - this.player.y) < 90) continue;
+      if (this.roamers.some((r) => Math.hypot(r.x - px, r.y - py) < 44)) continue;
+      const enemyId = pickEncounter(zone.id, Math.random) || 'frog';
+      const en = ENEMIES[enemyId];
+      this.roamers.push({
+        x: px, y: py, tx: t.x, ty: t.y, px: -1, py: -1, enemyId, sprite: en.sprite, name: en.short, dir: 'down',
+        speed: 22 + Math.random() * 12, waitT: 0.2 + Math.random() * 0.7,
+        animT: Math.random() * 5, phase: Math.random() * 6.283,
+      });
+    }
+  }
+
+  updateRoamers(dt) {
+    const zone = this.zone;
+    if (!zone || !this.roamers.length) return;
+    for (const rm of this.roamers) {
+      rm.animT += dt;
+      if (rm.waitT > 0) { rm.waitT -= dt; continue; }
+      const gx = rm.tx * TILE + TILE / 2, gy = rm.ty * TILE + TILE / 2;
+      const dx = gx - rm.x, dy = gy - rm.y;
+      const dist = Math.hypot(dx, dy);
+      const step = rm.speed * dt;
+      if (dist <= step + 0.01) {
+        rm.x = gx; rm.y = gy;
+        const opts = [];
+        for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = rm.tx + ax, ny = rm.ty + ay;
+          if (tileAt(zone, nx, ny) !== '*') continue;
+          if (rm.px === nx && rm.py === ny && Math.random() < 0.6) continue;
+          opts.push([nx, ny, ax, ay]);
+        }
+        if (opts.length) {
+          const [nx, ny, ax, ay] = opts[Math.floor(Math.random() * opts.length)];
+          rm.px = rm.tx; rm.py = rm.ty;
+          rm.tx = nx; rm.ty = ny;
+          rm.dir = ax > 0 ? 'right' : ax < 0 ? 'left' : ay > 0 ? 'down' : 'up';
+          rm.waitT = 0.25 + Math.random() * 0.55;
+        } else {
+          rm.waitT = 0.8;
+        }
+      } else {
+        rm.x += (dx / dist) * step; rm.y += (dy / dist) * step;
+      }
+    }
+    // 플레이어가 로머와 닿으면 그 몬스터와 바로 전투 ("!" 연출은 기존 encFx 공유)
+    if (!this.dialogue && !this.encFx) {
+      for (const rm of this.roamers) {
+        if (Math.hypot(rm.x - this.player.x, rm.y - this.player.y) < 13) {
+          this.encFx = { t: 0, enemy: rm.enemyId, roamer: true };
+          this.roamers = this.roamers.filter((r) => r !== rm);
+          this.audio.sfx('encounter');
+          break;
+        }
+      }
+    }
   }
 
   updateCamera() {
@@ -634,6 +716,15 @@ export class Game {
     }
     const zone = this.zone;
     const pl = this.player;
+    // ?v=4 로머가 전투 등으로 줄었으면 주기적으로 다시 채운다
+    if (this.roamT > 0) {
+      this.roamT -= dt;
+      if (this.roamT <= 0) {
+        this.roamT = 8;
+        const want = ROAMER_COUNTS[zone.id] || 0;
+        if (want && this.roamers.length < want) this.spawnRoamers(false);
+      }
+    }
     // 키보드(방향키/WASD) + 아날로그 조이스틱을 합친 이동 벡터 (8방향 아날로그)
     const vec = this.moveVector();
     const dx = vec.x, dy = vec.y;
@@ -662,6 +753,9 @@ export class Game {
       return;
     }
     // 트리거
+    // ?v=4 맵 위 몬스터 로머 — 이동/ 접촉 전투 확인
+    this.updateRoamers(dt);
+    if (this.encFx) return;
     const trig = checkTrigger(zone, pl.x, pl.y, this.state.flags);
     if (trig && trig.id === 'tutorial') {
       this.state.flags.tutorial_done = true;
@@ -711,7 +805,28 @@ export class Game {
       this.openDialogue({ lines: String(o.text).split('\n'), pitch: 0 });
     } else if (o.type === 'save') {
       this.interactSave(o);
+    } else if (o.type === 'chest') {
+      this.interactChest(o);
     }
+  }
+
+  // ?v=4 보물 상자 — 한 번 열면 flag 로 기억, 골드 + 아이템 획득
+  interactChest(o) {
+    const key = 'chest_' + o.id;
+    if (this.state.flags[key]) {
+      this.audio.sfx('select');
+      this.openDialogue({ lines: ['* 상자는 이미 비어 있어요.'] });
+      return;
+    }
+    this.state.flags[key] = true;
+    const lines = ['* 낡은 보물 상자를 열었어요!'];
+    if (o.gold) { this.state.gold += o.gold; lines.push(`* 반짝이는 동전 G +${o.gold} 를 얻었어요!`); }
+    if (o.item && ITEMS[o.item]) {
+      this.giveItem(o.item, o.count || 1);
+      lines.push(`* ${ITEMS[o.item].name} x${o.count || 1} 을(를) 얻었어요!`);
+    }
+    this.audio.sfx('buy');
+    this.openDialogue({ lines });
   }
 
   interactFinal() {
@@ -1031,6 +1146,8 @@ export class Game {
       case 'cancel': this.audio.sfx('cancel'); break;
       case 'act': this.enemyTalkT = 2.6; this.battleBubbleT = 2.6; this.audio.sfx('select'); break;
       case 'heal': this.audio.sfx('heal'); break;
+      case 'buff': this.audio.sfx('levelup'); break;
+      case 'buff_end': this.audio.sfx('shrink'); break;
       case 'spare': this.audio.sfx('spare'); break;
       case 'flee': this.audio.sfx('flee'); break;
       case 'slash':
@@ -1130,6 +1247,7 @@ export class Game {
       // 튜토리얼이 끝난 실제 결과(res)로만 확정하고, 이미 확정된 루트는 그대로 둔다.
       const next = resolveRoute(this.state.route, res === 'spare' ? 'spare' : res === 'kill' ? 'kill' : null);
       if (next && next !== this.state.route) this.setRoute(next);
+      this.spawnRoamers();   // 튜토리얼 완료 → 드디어 꽃밭에 몬스터 로머가 나타난다
       this.openDialogue({ lines: ROUTE_LOCKED[this.state.route] || ['* 길이 열렸어요.'] });
     } else if (eid === 'defender') {
       this.state.flags.defender_done = true;

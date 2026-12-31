@@ -2,7 +2,7 @@
 import { chromium } from '/workspace/.headless/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 const PORT = process.env.QA_PORT || 8891;
-const URL = `http://127.0.0.1:${PORT}/index.html?v=3`;
+const URL = `http://127.0.0.1:${PORT}/index.html?v=4`;
 const OUT = '/workspace/render-local/beetale-extra';
 fs.mkdirSync(OUT, { recursive: true });
 let fail = 0;
@@ -159,7 +159,7 @@ await ev(() => { __beetale.state.char = 'knit'; __beetale.applyCharStats(__beeta
 const zoneInfo = await ev(() => Object.keys(__beetale.zone ? { a: 1 } : null));
 const ZONES5 = ['flower_field', 'honey_corridor', 'hive_village', 'vigilance_hall', 'throne'];
 for (const z of ZONES5) {
-  await ev((zid) => { const zn = __beetale.zone; __beetale.debugTeleport(zid, 104, 120, 'down'); }, z);
+  await ev((zid) => { __beetale.debugTeleport(zid, 24, 240, 'down'); const sp = __beetale.zone.spawn; __beetale.player.x = sp.x; __beetale.player.y = sp.y; __beetale.roamers = []; __beetale.zoneBannerT = 0; __beetale.updateCamera(); }, z);
   await sleep(260);
   await ev(() => { __beetale.zoneBannerT = 0; });
   await sleep(120);
@@ -175,13 +175,15 @@ for (const z of ZONES5) {
 }
 
 // ════════════ 4) 불살 엔딩 클리어 → 도전 단계 즉시 해금 ════════════
-await ev(() => { __beetale.debugTeleport('throne', 104, 120, 'down'); __beetale.state.route = 'pacifist'; __beetale.state.flags.route = 'pacifist'; });
+await ev(() => { __beetale.debugTeleport('throne', 24, 240, 'down'); __beetale.state.route = 'pacifist'; __beetale.state.flags.route = 'pacifist'; __beetale.roamers = []; });
 await sleep(150);
 await ev(() => { __beetale.startBattle('bee_final', { seed: 7 }); });
 await sleep(200);
 await toMenu();
 // 불살 엔딩 전 잠금 상태 확인
 check(await ev(() => __beetale.state.extraUnlocked === false && __beetale.state.cleared === false), '엔딩 클리어 전에는 도전 단계 잠금 상태');
+// ?v=4 Bee 자비 해금 조건(4종 ACT · 누적 6회 · 8턴 버티기)을 테스트 하네스에서 충족시킨다 (실제 진행 검증은 qa/story.mjs 담당)
+await ev(() => { const bt = __beetale.battle; bt.actFlags = { talk: true, calm: true, respect: true, praise: true }; bt.acted = { talk: 2, calm: 2, respect: 1, praise: 1 }; bt.turn = Math.max(bt.turn, 8); bt.spareable = true; });
 await ev(() => { __beetale.battle.cmdIdx = 3; });
 await press('z', 90);
 await press('z', 90); // 자비 주기

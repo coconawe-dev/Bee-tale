@@ -30,6 +30,15 @@ const GOD_GOLD = ['#ffd24a', '#fff6c8'];
 const INF_VIOLET = ['#9a6aff', '#e6d6ff'];
 const INF_CYAN = ['#5ad8ff', '#d8f6ff'];
 const INF_GOLD = ['#ffd24a', '#fff2b0'];
+// ── ?v=4 신규 일반 몬스터 8종 팔레트 ──
+const CRYSTAL_C = ['#7fe3ff', '#e6fbff'];
+const SHROOM_C = ['#b06aff', '#f0d8ff'];
+const GHOST_C = ['#6fc8ff', '#e0f6ff'];
+const ROCK_C = ['#a8865a', '#ffe1a8'];
+const SPARK_C = ['#ffe14a', '#fff8c0'];
+const WIND_C = ['#9fe8ff', '#f0fcff'];
+const STAR_C = ['#ffe98a', '#fffce0'];
+const GOLDK_C = ['#ffd24a', '#fff3c0'];
 
 export const NON_HAZARD = new Set(['warn', 'warnRing', 'warnBar', 'warnTarget', 'warnLine', 'fx']);
 
@@ -1031,6 +1040,241 @@ export const PATTERNS = {
       }
       if (every(s, 'aimT', dt, 0.62, -0.3)) {
         warnSting(d, rng, ['top', 'bottom', 'left', 'right'][Math.floor(rng() * 4)], 164, 0.42, (rng() - 0.5) * 0.5, 3.0);
+      }
+    },
+  },
+
+  // ══════════════════════════════════════════════════════════
+  // ?v=4 신규 일반 몬스터 8종의 고유 탄막 패턴
+  // ══════════════════════════════════════════════════════════
+  // ⑤ 수정 달팽이: 결정 조각이 세 갈래 나선 소용돌이로 천천히 퍼지고, 위에서 고드름 결정이 떨어짐
+  snail_spiral: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (every(s, 'spT', dt, 0.18, -0.55)) {
+        s.ang = (s.ang || 0) + 0.44;
+        for (let k = 0; k < 3; k++) {
+          const a = s.ang + k * Math.PI * 2 / 3;
+          addCircle(d, cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, Math.cos(a) * 58, Math.sin(a) * 58, 4.4, CRYSTAL_C[0], CRYSTAL_C[1], 'hex');
+        }
+        if ((s.wave = (s.wave || 0) + 1) % 4 === 0) {
+          const off = rng() * Math.PI;
+          for (let i = 0; i < 6; i++) addCircle(d, cx, cy, Math.cos(off + i * Math.PI / 3) * 42, Math.sin(off + i * Math.PI / 3) * 42, 3.6, '#c9a0ff', '#f0e4ff', 'hex');
+        }
+      }
+      if (every(s, 'dropT', dt, 0.95, -0.6)) {
+        addSting(d, box.x + 14 + rng() * (box.w - 28), box.y - 8, Math.PI / 2, 92 + rng() * 20, 3.0, 12, CRYSTAL_C);
+      }
+    },
+  },
+
+  // ⑥ 버섯 도깨비: 포자가 북실북실 떨어지고, 바닥 표적이 톡톡 터지며 6방향 포자 폭발
+  shroom_spore: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      s.pops = s.pops || [];
+      if (every(s, 'puffT', dt, 0.46, -0.25)) {
+        const x = box.x + 12 + rng() * (box.w - 24);
+        addCircle(d, x, box.y - 8, (rng() - 0.5) * 22, 56 + rng() * 22, 4.0, SHROOM_C[0], SHROOM_C[1]);
+      }
+      if (every(s, 'popT', dt, 1.15, -0.55)) {
+        const tx = box.x + 16 + rng() * (box.w - 32);
+        const ty = box.y + 14 + rng() * (box.h - 28);
+        warnTarget(d, tx, ty, 13, 0.68, SHROOM_C[0]);
+        s.pops.push({ t: 0, dur: 0.68, x: tx, y: ty, done: false });
+      }
+      for (const P of s.pops) {
+        P.t += dt;
+        if (!P.done && P.t >= P.dur) {
+          P.done = true;
+          addFx(d, P.x, P.y, 5, 24, 0.28, '#e6c8ff');
+          const off = rng() * Math.PI;
+          for (let k = 0; k < 6; k++) {
+            const a = off + k * Math.PI / 3;
+            addCircle(d, P.x, P.y, Math.cos(a) * 66, Math.sin(a) * 66, 3.4, SHROOM_C[0], SHROOM_C[1]);
+          }
+        }
+      }
+      s.pops = s.pops.filter((P) => P.t < P.dur + 0.6);
+    },
+  },
+
+  // ⑦ 바위 골렘 꼬마: 바닥 표적 위로 돌덩이가 묵직하게 낙하, 착지하며 6방향 파편
+  golem_rocks: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      s.rocks = s.rocks || [];
+      if (every(s, 'markT', dt, 1.0, -0.5)) {
+        const tx = box.x + 16 + rng() * (box.w - 32);
+        const ty = box.y + 14 + rng() * (box.h - 28);
+        warnTarget(d, tx, ty, 15, 0.72, ROCK_C[0]);
+        s.rocks.push({ t: 0, dur: 0.72, x: tx, y: ty, spawned: false, burst: false, rock: null });
+      }
+      if (every(s, 'pebT', dt, 0.42, -0.2)) {
+        addCircle(d, box.x + 10 + rng() * (box.w - 20), box.y - 8, (rng() - 0.5) * 16, 74 + rng() * 22, 3.8, ROCK_C[0], ROCK_C[1], 'rock');
+      }
+      for (const R of s.rocks) {
+        R.t += dt;
+        if (!R.spawned && R.t >= R.dur) {
+          R.spawned = true;
+          R.rock = { kind: 'circle', shape: 'rock', r: 7.5, x: R.x, y: box.y - 10, vx: 0, vy: 230, color: ROCK_C[0], outline: ROCK_C[1] };
+          d.bullets.push(R.rock);
+          R.burstAt = R.t + (R.y - (box.y - 10)) / 230;
+        }
+        if (R.spawned && !R.burst && R.t >= R.burstAt) {
+          R.burst = true;
+          d.bullets = d.bullets.filter((b) => b !== R.rock);
+          addFx(d, R.x, R.y, 6, 26, 0.3, '#ffe1a8');
+          const off = rng() * Math.PI;
+          for (let k = 0; k < 6; k++) {
+            const a = off + k * Math.PI / 3;
+            addCircle(d, R.x, R.y, Math.cos(a) * 68, Math.sin(a) * 68, 3.2, ROCK_C[0], ROCK_C[1], 'rock');
+          }
+        }
+      }
+      s.rocks = s.rocks.filter((R) => R.t < R.dur + 1.4);
+    },
+  },
+
+  // ⑧ 별빛 슬라임: 중력을 받아 통통 튀는 별 탄막 + 별 모양 링
+  slime_star: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      s.balls = s.balls || [];
+      if (every(s, 'hopT', dt, 1.25, -0.45)) {
+        for (let i = 0; i < 3; i++) {
+          const bl = { kind: 'circle', shape: 'star', r: 5.2, x: box.x + 22 + (i + rng() * 0.5) * ((box.w - 44) / 3), y: box.y - 10 - i * 5, vx: (rng() - 0.5) * 130, vy: 30, color: STAR_C[0], outline: STAR_C[1] };
+          d.bullets.push(bl); s.balls.push(bl);
+        }
+      }
+      if (every(s, 'ringT', dt, 2.0, -1.3)) {
+        const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+        const off = rng() * Math.PI;
+        for (let i = 0; i < 8; i++) {
+          const a = off + i * Math.PI / 4;
+          addCircle(d, cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, Math.cos(a) * 50, Math.sin(a) * 50, 3.6, i % 2 ? STAR_C[0] : '#c9a0ff', i % 2 ? STAR_C[1] : '#f0e4ff', 'star');
+        }
+      }
+      // 통통 튀기: 중력 + 벽/바닥 반사
+      s.balls = s.balls.filter((bl) => d.bullets.includes(bl));
+      for (const bl of s.balls) {
+        bl.vy += 150 * dt;
+        if (bl.x < box.x + bl.r) { bl.x = box.x + bl.r; bl.vx = Math.abs(bl.vx); }
+        if (bl.x > box.x + box.w - bl.r) { bl.x = box.x + box.w - bl.r; bl.vx = -Math.abs(bl.vx); }
+        if (bl.y < box.y + bl.r) { bl.y = box.y + bl.r; bl.vy = Math.abs(bl.vy); }
+        if (bl.y > box.y + box.h - bl.r) { bl.y = box.y + box.h - bl.r; bl.vy = -Math.abs(bl.vy) * 0.82; if (Math.abs(bl.vy) < 24) bl.vy = -70; }
+        if (bl.vy > 190) bl.vy = 190;
+      }
+    },
+  },
+
+  // ⑨ 유령 등불: 아래에서 푸른 불꽃이 일렁이며 떠오르고, 모서리 도깨비불이 부채꼴로 날아옴
+  lantern_wisp: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'riseT', dt, 0.52, -0.3)) {
+        s.col = ((s.col || 0) + 1) % 4;
+        const x = box.x + 14 + s.col * ((box.w - 28) / 3) + (rng() - 0.5) * 8;
+        addCircle(d, x, box.y + box.h + 8, Math.sin(t * 3 + s.col) * 14, -(50 + rng() * 16), 4.2, GHOST_C[0], GHOST_C[1], 'wisp');
+      }
+      if (every(s, 'cornerT', dt, 1.9, -1.0)) {
+        s.cor = ((s.cor || 0) + 1) % 4;
+        const corners = [[box.x + 10, box.y + 10], [box.x + box.w - 10, box.y + 10], [box.x + 10, box.y + box.h - 10], [box.x + box.w - 10, box.y + box.h - 10]];
+        const [px0, py0] = corners[s.cor];
+        const ang = Math.atan2(d.y - py0, d.x - px0);
+        for (let k = -1; k <= 1; k++) addCircle(d, px0, py0, Math.cos(ang + k * 0.24) * 78, Math.sin(ang + k * 0.24) * 78, 3.8, '#9a7aff', '#e6d6ff', 'wisp');
+      }
+    },
+  },
+
+  // ⑩ 번개 박쥐: 좌우·위에서 날아오는 스파크가 사인파로 지그재그 질주
+  bat_zigzag: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      s.bolts = s.bolts || [];
+      s.bolts = s.bolts.filter((bl) => d.bullets.includes(bl));
+      if (every(s, 'boltT', dt, 0.42, -0.2)) {
+        s.lane = ((s.lane || 0) + 1) % 4;
+        const fromLeft = s.lane % 2 === 0;
+        const y = box.y + 14 + rng() * (box.h - 28);
+        const bl = {
+          kind: 'circle', shape: 'spark', r: 4.2, x: fromLeft ? box.x - 10 : box.x + box.w + 10, y,
+          vx: fromLeft ? 88 : -88, vy: 0, color: SPARK_C[0], outline: SPARK_C[1],
+          zig: { ph: rng() * 6.28, amp: 118, freq: 7.5, vertical: false },
+        };
+        d.bullets.push(bl); s.bolts.push(bl);
+      }
+      if (every(s, 'dropT', dt, 0.95, -0.55)) {
+        const x = box.x + 12 + rng() * (box.w - 24);
+        const bl = {
+          kind: 'circle', shape: 'spark', r: 4.0, x, y: box.y - 10, vx: 0, vy: 96,
+          color: '#c9a0ff', outline: '#f0e4ff', zig: { ph: rng() * 6.28, amp: 110, freq: 8.5, vertical: true },
+        };
+        d.bullets.push(bl); s.bolts.push(bl);
+      }
+      if (every(s, 'aimT', dt, 1.6, -1.0)) {
+        warnSting(d, rng, ['top', 'left', 'right'][Math.floor(rng() * 3)], 172, 0.44, (rng() - 0.5) * 0.3, 3.2);
+      }
+      for (const bl of s.bolts) {
+        if (!bl.zig) continue;
+        if (bl.zig.vertical) bl.vx = Math.sin(t * bl.zig.freq + bl.zig.ph) * bl.zig.amp;
+        else bl.vy = Math.sin(t * bl.zig.freq + bl.zig.ph) * bl.zig.amp;
+      }
+    },
+  },
+
+  // ⑪ 바람 여우: 두 갈래 회오리 바람 칼날 + 좌우에서 돌풍 벽
+  fox_cyclone: {
+    update(d, dt, t, rng) {
+      const { box } = d;
+      const s = d.state;
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (every(s, 'spinT', dt, 0.11, -0.25)) {
+        s.ang = (s.ang || 0) + 0.55;
+        for (let k = 0; k < 2; k++) {
+          const a = s.ang + k * Math.PI;
+          addSting(d, cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, a, 92, 3.0, 11, WIND_C);
+        }
+      }
+      if (every(s, 'gustT', dt, 2.1, -1.1)) {
+        s.side = s.side === 'right' ? 'left' : 'right';
+        addWallPair(d, s.side, 60, clamp(d.y + (rng() - 0.5) * 20, box.y + 16, box.y + box.h - 16), 46, 13, WIND_C[0], WIND_C[1]);
+      }
+      if (every(s, 'leafT', dt, 0.7, -0.4)) {
+        addCircle(d, box.x + 12 + rng() * (box.w - 24), box.y - 8, (rng() - 0.5) * 40, 70, 3.4, '#7fd6a8', '#e0fff0');
+      }
+    },
+  },
+
+  // ⑫ 황금 기사 인형: 금빛 방패 벽이 좌우에서 밀려오고, 창이 세 갈래로 찌르기 돌진
+  knight_spear: {
+    update(d, dt, t, rng) {
+      tickWarns(d, dt);
+      const { box } = d;
+      const s = d.state;
+      if (every(s, 'shieldT', dt, 1.9, -0.9)) {
+        s.side = s.side === 'left' ? 'right' : 'left';
+        addWallPair(d, s.side, 56, clamp(d.y, box.y + 18, box.y + box.h - 18), 46, 14, GOLDK_C[0], GOLDK_C[1]);
+      }
+      if (every(s, 'spearT', dt, 0.95, -0.35)) {
+        s.thrust = ((s.thrust || 0) + 1) % 2;
+        const fromLeft = s.thrust === 0;
+        const baseY = clamp(d.y, box.y + 14, box.y + box.h - 14);
+        for (let k = -1; k <= 1; k++) {
+          const y = clamp(baseY + k * 20, box.y + 8, box.y + box.h - 8);
+          const x = fromLeft ? box.x - 8 : box.x + box.w + 8;
+          const ang = fromLeft ? 0 : Math.PI;
+          d.bullets.push({ kind: 'warn', x, y, ang, len: 34, t: 0, dur: 0.38, speed: 172, r: 3.2, color: GOLDK_C[0], outline: GOLDK_C[1] });
+        }
       }
     },
   },

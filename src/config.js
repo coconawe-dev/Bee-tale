@@ -1,6 +1,6 @@
 // Bee-tale 공용 설정·데이터 — DOM 없이 Node 테스트에서도 import 가능한 순수 모듈.
 
-export const VERSION = 2;
+export const VERSION = 4;
 export const SAVE_KEY = 'beetale_save_v1';
 export const SAVE_VERSION = 2;
 
@@ -79,15 +79,34 @@ export function expProgress(exp, lv) {
   return { cur, next, ratio: next ? Math.max(0, Math.min(1, (exp - cur) / (next - cur))) : 1 };
 }
 
-// 아이템
+// 아이템 — ?v=4: 기존 4종 유지 + 새 아이템 10종 추가 (회복 5종 + 전투 버프 5종)
+// buff: 전투 중 N턴(적 탄막 turn) 동안 적용되는 효과 { atk, def, speed(배수), invuln(초), turns }
 export const ITEMS = {
   honeybread: { id: 'honeybread', name: '따뜻한 빵', heal: 8, price: 12, desc: '따끈따끈한 빵. HP를 8 회복해요.' },
   royaljelly: { id: 'royaljelly', name: '회복 약초', heal: 20, price: 32, desc: '영양 가득 회복 약초. HP를 20 회복해요.' },
   honeybrew: { id: 'honeybrew', name: '빛나는 영약', heal: 40, price: 58, desc: '진한 빛의 영약. HP를 40 회복해요.' },
   goldhoney: { id: 'goldhoney', name: '전설의 만병초', heal: 9999, price: 120, desc: '전설의 만병초. HP를 모두 회복해요.' },
+  // ── ?v=4 새 회복 소모품 5종 ──
+  forest_pie: { id: 'forest_pie', name: '숲속 베리 파이', heal: 14, price: 22, desc: '향긋한 베리 파이. HP를 14 회복해요.' },
+  dew_tea: { id: 'dew_tea', name: '수정 이슬차', heal: 10, price: 26, buff: { def: 1, turns: 3 }, desc: 'HP 10 회복 + 3턴간 DEF +1.' },
+  mushroom_stew: { id: 'mushroom_stew', name: '뜨끈한 버섯 스튜', heal: 30, price: 46, desc: '뜨끈한 스튜. HP를 30 회복해요.' },
+  starlight_cake: { id: 'starlight_cake', name: '별빛 케이크', heal: 60, price: 82, desc: '반짝이는 케이크. HP를 60 회복해요.' },
+  golden_root: { id: 'golden_root', name: '황금 만병초', heal: 9999, price: 150, buff: { def: 2, turns: 3 }, desc: 'HP 완전 회복 + 3턴간 DEF +2.' },
+  // ── ?v=4 새 전투 버프 소모품 5종 ──
+  courage_candy: { id: 'courage_candy', name: '용기의 사탕', price: 28, buff: { atk: 3, turns: 3 }, desc: '3턴 동안 ATK +3 (전투 중).' },
+  moss_shield: { id: 'moss_shield', name: '이끼 방패약', price: 28, buff: { def: 2, turns: 3 }, desc: '3턴 동안 DEF +2 (전투 중).' },
+  wind_feather: { id: 'wind_feather', name: '바람의 깃털', price: 30, buff: { speed: 1.25, turns: 3 }, desc: '3턴 동안 하트 이동 속도 ×1.25.' },
+  light_charm: { id: 'light_charm', name: '빛의 부적', price: 32, buff: { invuln: 0.5, turns: 3 }, desc: '3턴 동안 피격 무적 시간 +0.5초.' },
+  crystal_bell: { id: 'crystal_bell', name: '수정 방울', price: 40, buff: { atk: 1, def: 1, turns: 3 }, desc: '3턴 동안 ATK +1 · DEF +1.' },
 };
 export const ITEM_IDS = Object.keys(ITEMS);
-export const SHOP_STOCK = ['honeybread', 'royaljelly', 'honeybrew', 'goldhoney'];
+export const OLD_ITEM_IDS = ['honeybread', 'royaljelly', 'honeybrew', 'goldhoney'];
+export const NEW_ITEM_IDS = ['forest_pie', 'dew_tea', 'mushroom_stew', 'starlight_cake', 'golden_root', 'courage_candy', 'moss_shield', 'wind_feather', 'light_charm', 'crystal_bell'];
+export const SHOP_STOCK = [
+  'honeybread', 'forest_pie', 'dew_tea', 'royaljelly', 'courage_candy', 'moss_shield',
+  'wind_feather', 'light_charm', 'crystal_bell', 'mushroom_stew', 'honeybrew', 'starlight_cake',
+  'goldhoney', 'golden_root',
+];
 
 // 적 정의 — 전투 로직은 모두 이 데이터를 따른다.
 // spareFlags: acts 중 flag 를 모두 만족하면 자비(SPARE) 가능. 빈 배열이면 처음부터 자비 가능.
@@ -225,6 +244,208 @@ export const ENEMIES = {
     patterns: [{ id: 'fire_burst', dur: 6.5, box: { w: 190, h: 100 } }],
   },
 
+  // ── ?v=4 신규 일반 몬스터 8종 (각자 고유 스프라이트·대사·ACT·패턴·BGM·자비) ──
+  // ⑤ 수정 달팽이 — 수정빛 회랑. 반짝이는 결정 껍데기 + 나선 결정 탄막
+  crystal_snail: {
+    id: 'crystal_snail', name: '수정 달팽이', short: '수정 달팽이', sprite: 'crystal_snail',
+    hp: 44, atk: 3, def: 3, exp: 16, gold: 12, boss: false, bgm: 'mob_snail',
+    intro: '* 수정 달팽이가 반짝반짝 결정 껍데기를 끌며 기어나왔어요! "…반짝, 반짝."',
+    flavor: [
+      '* 수정 달팽이: "…반짝, 반짝."',
+      '* 결정 껍데기 안에서 작은 빛이 일렁여요.',
+      '* 지나간 자리에 반짝이는 가루가 남아 있어요.',
+    ],
+    turnMsg: '* 수정 달팽이: "…반짝." 하며 결정 조각을 소용돌이로 뿜어냅니다!',
+    talk: ['…반짝, 반짝.', '조…금…기다려줘.', '껍데기…예뻐?'],
+    acts: [
+      { id: 'shine', name: '껍데기 칭찬하기', flag: 'shine', desc: '"결정 껍데기가 정말 반짝여요!"',
+        text: ['* "결정 껍데기, 무지개처럼 반짝여서 정말 예뻐요!"', '* 수정 달팽이: "…반짝! (껍데기를 살랑이며 기뻐해요)"'] },
+      { id: 'polish', name: '껍데기 닦아 주기', flag: 'polish', desc: '부드러운 천으로 결정을 반짝 닦아 줘요.',
+        text: ['* 수정 달팽이의 껍데기를 조심조심 닦아 주었어요.', '* 결정이 더 환하게 빛나기 시작했어요!'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
+        text: ['* 수정 달팽이 — ATK 3 / DEF 3', '* 결정 껍데기를 뒤집어쓴 느긋한 달팽이예요. 칭찬을 좋아해요.'] },
+    ],
+    spareFlags: ['shine', 'polish'], spareHint: '껍데기 칭찬과 반짝 닦아 주기를 좋아해요',
+    spareText: ['* 수정 달팽이: "…고마워. 반짝, 반짝." 하며 결정 회랑 깊은 곳으로 기어갔어요.', '* 호의의 선물로 G +6 를 받았어요.'],
+    killText: ['* 수정 달팽이의 껍데기가 조용히 빛을 잃었어요…'],
+    patterns: [{ id: 'snail_spiral', dur: 6.5, box: { w: 190, h: 100 } }],
+  },
+  // ⑥ 버섯 도깨비 — 고대 유적의 정원. 톡톡 튀는 포자 탄막(바닥 표적 → 포자 폭발)
+  mushroom_goblin: {
+    id: 'mushroom_goblin', name: '버섯 도깨비', short: '버섯 도깨비', sprite: 'mushroom_goblin',
+    hp: 36, atk: 3, def: 1, exp: 12, gold: 9, boss: false, bgm: 'mob_shroom',
+    intro: '* 버섯 도깨비가 갓을 톡톡 흔들며 튀어나왔어요! "톡톡! 내 포자 맞고 싶어?"',
+    flavor: [
+      '* 버섯 도깨비: "톡톡! 포자 한 번 맞아 볼래?"',
+      '* 갓 아래에서 보라빛 포자가 톡톡 튀고 있어요.',
+      '* 버섯 도깨비가 신난 듯 갓을 흔들어요.',
+    ],
+    turnMsg: '* 버섯 도깨비: "톡톡!" 하고 포자 탄막을 튀깁니다!',
+    talk: ['톡톡!', '포자 냄새 솔솔~', '갓이 내 우산이야!'],
+    acts: [
+      { id: 'sniff', name: '냄새 맡기', flag: 'sniff', desc: '"포자 냄새가 정말 좋아요!"',
+        text: ['* "포자 냄새, 숲속 향기가 나서 정말 좋아!"', '* 버섯 도깨비: "톡톡! 그렇지? 내 포자는 향긋하다고!" (갓을 우쭐하게 흔들어요)'] },
+      { id: 'water', name: '물방울 뿌려 주기', flag: 'water', desc: '부드러운 물방울을 톡톡 뿌려 줘요.',
+        text: ['* 버섯 도깨비의 갓에 물방울을 톡톡 뿌려 주었어요.', '* 촉촉해진 갓이 윤나게 빛나요.'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
+        text: ['* 버섯 도깨비 — ATK 3 / DEF 1', '* 갓을 톡톡 흔들며 포자를 뿌리는 장난꾸러기 도깨비예요.'] },
+    ],
+    spareFlags: ['sniff', 'water'], spareHint: '포자 향을 칭찬하고 물방울을 뿌려 주세요',
+    spareText: ['* 버섯 도깨비: "고마워! 톡톡! 좋은 향기 맡아 가!" 하며 폴짝 뛰어갔어요.', '* 호의의 선물로 G +5 를 받았어요.'],
+    killText: ['* 버섯 도깨비의 갓이 축 늘어졌어요…'],
+    patterns: [{ id: 'shroom_spore', dur: 6.5, box: { w: 190, h: 100 } }],
+  },
+  // ⑦ 바위 골렘 꼬마 — 고대 유적의 정원. 묵직한 낙석 + 파편
+  rock_golem: {
+    id: 'rock_golem', name: '바위 골렘 꼬마', short: '바위 골렘', sprite: 'rock_golem',
+    hp: 56, atk: 4, def: 3, exp: 20, gold: 16, boss: false, bgm: 'mob_golem',
+    intro: '* 바위 골렘 꼬마가 묵직하게 걸어나와요! "…쿵. 쿵."',
+    flavor: [
+      '* 바위 골렘 꼬마: "…쿵. 쿵."',
+      '* 몸에서 돌가루가 사르르 떨어져요.',
+      '* 이끼 낀 어깨가 묵직하게 들썩여요.',
+    ],
+    turnMsg: '* 바위 골렘 꼬마: "…쿵." 하며 돌덩이를 떨어뜨립니다!',
+    talk: ['…쿵. 쿵.', '돌…무거워.', '이끼…예뻐.'],
+    acts: [
+      { id: 'moss', name: '이끼 칭찬하기', flag: 'moss', desc: '"이끼가 정말 싱그러워요!"',
+        text: ['* "어깨에 핀 이끼, 초록빛이 정말 싱그럽고 예뻐요!"', '* 바위 골렘 꼬마: "…쿵? (어깨를 살짝 내밀며 자랑스러워해요)"'] },
+      { id: 'dust', name: '먼지 털어 주기', flag: 'dust', desc: '어깨의 돌가루를 툭툭 털어 줘요.',
+        text: ['* 어깨를 툭툭 털어 주자 돌가루가 사르르 날렸어요.', '* 바위 골렘 꼬마가 편안해 보여요.'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
+        text: ['* 바위 골렘 꼬마 — ATK 4 / DEF 3', '* 묵직한 돌덩이를 낙석으로 떨어뜨리는 힘센 꼬마 골렘이에요.'] },
+    ],
+    spareFlags: ['moss', 'dust'], spareHint: '이끼를 칭찬하고 돌가루를 털어 주세요',
+    spareText: ['* 바위 골렘 꼬마: "…고마워. 쿵." 하며 유적 깊은 곳으로 돌아갔어요.', '* 호의의 선물로 G +8 를 받았어요.'],
+    killText: ['* 바위 골렘 꼬마가 조용히 돌무더기로 무너졌어요…'],
+    patterns: [{ id: 'golem_rocks', dur: 7.0, box: { w: 190, h: 100 } }],
+  },
+  // ⑧ 별빛 슬라임 — 수정빛 회랑 · 지하 마을 외곽. 통통 튀는 별 탄막
+  star_slime: {
+    id: 'star_slime', name: '별빛 슬라임', short: '별빛 슬라임', sprite: 'star_slime',
+    hp: 28, atk: 3, def: 0, exp: 10, gold: 8, boss: false, bgm: 'mob_slime',
+    intro: '* 별빛 슬라임이 통통 튀어나왔어요! "통통! 별 먹고 싶어?"',
+    flavor: [
+      '* 별빛 슬라임: "통통! 별 먹고 싶어?"',
+      '* 몸 안에서 작은 별들이 반짝반짝 돌고 있어요.',
+      '* 말랑말랑 몸이 통통 튈 준비를 해요.',
+    ],
+    turnMsg: '* 별빛 슬라임: "통통!" 하며 별 탄막을 튀깁니다!',
+    talk: ['통통!', '별…반짝.', '말랑말랑~'],
+    acts: [
+      { id: 'star', name: '별 칭찬하기', flag: 'star', desc: '"몸속 별이 정말 예뻐!"',
+        text: ['* "몸 안에서 반짝이는 별들, 정말 예뻐!"', '* 별빛 슬라임: "통통! 그렇지? 내가 별을 삼켰거든!" (신나서 통통 튀어요)'] },
+      { id: 'boing', name: '같이 통통 튀기', flag: 'boing', desc: '슬라임과 함께 통통 튀어 봐요.',
+        text: ['* 슬라임과 함께 통통통! 하고 튀어 보았어요.'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
+        text: ['* 별빛 슬라임 — ATK 3 / DEF 0', '* 별을 삼킨 말랑말랑 슬라임이에요. 통통 튀는 별 탄막을 쏴요.'] },
+    ],
+    spareFlags: ['star', 'boing'], spareHint: '별을 칭찬하고 같이 통통 튀어 주세요',
+    spareText: ['* 별빛 슬라임: "고마워! 통통!" 하고 반짝이며 튀어갔어요.', '* 호의의 선물로 G +4 를 받았어요.'],
+    killText: ['* 별빛 슬라임이 말랑하게 흩어졌어요…'],
+    patterns: [{ id: 'slime_star', dur: 6.0, box: { w: 190, h: 100 } }],
+  },
+  // ⑨ 유령 등불 — 고요한 지하 마을 외곽. 떠오르는 푸른 불꽃 + 코너 도깨비불
+  ghost_lantern: {
+    id: 'ghost_lantern', name: '유령 등불', short: '유령 등불', sprite: 'ghost_lantern',
+    hp: 30, atk: 4, def: 0, exp: 12, gold: 10, boss: false, bgm: 'mob_lantern',
+    intro: '* 유령 등불이 푸른 불꽃을 깜빡이며 떠다녀요! "…불 좀 꺼 주실래요?"',
+    flavor: [
+      '* 유령 등불: "…불 좀 꺼 주실래요?"',
+      '* 푸른 불꽃이 바람에 살랑거려요.',
+      '* 등불 안에서 작은 유령이 하품을 하고 있어요.',
+    ],
+    turnMsg: '* 유령 등불이 푸른 도깨비불을 사방으로 흩뿌립니다!',
+    talk: ['…불 좀 꺼 주실래요?', '푸르스름…', '어둠이…좋아.'],
+    acts: [
+      { id: 'warm', name: '따뜻한 말 건네기', flag: 'warm', desc: '"당신 불꽃은 정말 포근해요."',
+        text: ['* "당신의 푸른 불꽃, 어둠 속에서 정말 포근해 보여요."', '* 유령 등불: "…포근하다고? 그런 말, 오랜만에 듣네요." (불꽃이 반짝여요)'] },
+      { id: 'fan', name: '바람 불어 주기', flag: 'fan', desc: '불꽃이 춤추도록 살랑 바람을 불어 줘요.',
+        text: ['* 등불에 살랑 바람을 불어 주자 푸른 불꽃이 신나게 춤을 춰요.'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
+        text: ['* 유령 등불 — ATK 4 / DEF 0', '* 길 잃은 영혼을 비춰 주는 착한 등불 유령이에요.'] },
+    ],
+    spareFlags: ['warm', 'fan'], spareHint: '불꽃을 칭찬하고 살랑 바람을 불어 주세요',
+    spareText: ['* 유령 등불: "…고마워요. 덕분에 마음이 환해졌어요." 하며 푸른 빛으로 사그라들었어요.', '* 호의의 선물로 G +5 를 받았어요.'],
+    killText: ['* 유령 등불의 불꽃이 사르르 꺼져 버렸어요…'],
+    patterns: [{ id: 'lantern_wisp', dur: 6.5, box: { w: 190, h: 100 } }],
+  },
+  // ⑩ 번개 박쥐 — 푸른 바람의 길. 지그재그 스파크
+  thunder_bat: {
+    id: 'thunder_bat', name: '번개 박쥐', short: '번개 박쥐', sprite: 'thunder_bat',
+    hp: 34, atk: 4, def: 1, exp: 14, gold: 11, boss: false, bgm: 'mob_bat',
+    intro: '* 번개 박쥐가 파직파직 스파크를 흩날리며 나타났어요! "찌릿찌릿!"',
+    flavor: [
+      '* 번개 박쥐: "찌릿찌릿!"',
+      '* 날개 끝에서 작은 스파크가 튀고 있어요.',
+      '* 번개 박쥐가 천장을 거꾸로 매달렸다가 뒤집혀 내려와요.',
+    ],
+    turnMsg: '* 번개 박쥐: "찌릿!" 하며 지그재그 스파크를 쏩니다!',
+    talk: ['찌릿찌릿!', '지그재그…', '날개…파직.'],
+    acts: [
+      { id: 'pet', name: '머리 쓰다듬기', flag: 'pet', desc: '정전기 조심하며 머리를 살살 쓰다듬어요.',
+        text: ['* 살살 머리를 쓰다듬자 파직! 하고 작은 스파크가 튀었어요.', '* 번개 박쥐: "찌릿… (기분 좋아서 눈을 감았어요)"'] },
+      { id: 'cheer', name: '번개 칭찬하기', flag: 'cheer', desc: '"날갯짝 스파크가 멋져!"',
+        text: ['* "지그재그로 번쩍이는 날개, 정말 멋져!"', '* 번개 박쥐가 신나서 빙글빙글 날아요.'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
+        text: ['* 번개 박쥐 — ATK 4 / DEF 1', '* 지그재그 번개를 쏘며 날아다니는 장난꾸러기 박쥐예요.'] },
+    ],
+    spareFlags: ['pet', 'cheer'], spareHint: '살살 쓰다듬고 번개 날개를 칭찬해 주세요',
+    spareText: ['* 번개 박쥐: "고마워! 찌릿찌릿!" 하며 반짝이며 날아갔어요.', '* 호의의 선물로 G +6 를 받았어요.'],
+    killText: ['* 번개 박쥐의 스파크가 톡 꺼졌어요…'],
+    patterns: [{ id: 'bat_zigzag', dur: 6.5, box: { w: 200, h: 100 } }],
+  },
+  // ⑪ 바람 여우 — 푸른 바람의 길. 회오리 바람결 + 돌풍 벽
+  wind_fox: {
+    id: 'wind_fox', name: '바람 여우', short: '바람 여우', sprite: 'wind_fox',
+    hp: 40, atk: 4, def: 1, exp: 16, gold: 12, boss: false, bgm: 'mob_fox',
+    intro: '* 바람 여우가 회오리 꼬리를 휘날리며 뛰어나왔어요! "휘이잉—"',
+    flavor: [
+      '* 바람 여우: "휘이잉—"',
+      '* 꼬리 끝에서 작은 회오리가 소용돌이쳐요.',
+      '* 바람 여우가 귀를 쫑긋 세우고 바람을 읽어요.',
+    ],
+    turnMsg: '* 바람 여우가 회오리 바람결을 일으킵니다!',
+    talk: ['휘이잉—', '바람…부는군.', '꼬리…빙글.'],
+    acts: [
+      { id: 'brush', name: '꼬리 빗겨 주기', flag: 'brush', desc: '바람처럼 부드러운 꼬리를 살살 빗겨 줘요.',
+        text: ['* 바람 여우의 회오리 꼬리를 살살 빗겨 주었어요.', '* 꼬리가 바람을 타고 기분 좋게 흩날려요.'] },
+      { id: 'run', name: '함께 달리기', flag: 'run', desc: '바람처럼 잠깐 나란히 달려 봐요.',
+        text: ['* 바람 여우와 나란히 잠깐 달렸어요. 발밑이 가벼워졌어요!', '* 바람 여우: "휘이잉~ (꼬리를 살랑이며 좋아해요)"'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
+        text: ['* 바람 여우 — ATK 4 / DEF 1', '* 바람을 타고 달리는 날렵한 여우 몬스터예요.'] },
+    ],
+    spareFlags: ['brush', 'run'], spareHint: '꼬리를 빗겨 주고 함께 달려 주세요',
+    spareText: ['* 바람 여우: "고마워! 휘이잉—" 하며 바람 속으로 사라졌어요.', '* 호의의 선물로 G +6 를 받았어요.'],
+    killText: ['* 바람 여우의 회오리가 조용히 멎었어요…'],
+    patterns: [{ id: 'fox_cyclone', dur: 6.5, box: { w: 200, h: 100 } }],
+  },
+  // ⑫ 황금 기사 인형 — 황금빛 심판의 복도. 창 연타 + 방패 벽
+  gold_knight: {
+    id: 'gold_knight', name: '황금 기사 인형', short: '황금 기사', sprite: 'gold_knight',
+    hp: 64, atk: 5, def: 3, exp: 24, gold: 20, boss: false, bgm: 'mob_knight',
+    intro: '* 황금 기사 인형이 창을 세우며 길을 막아섰어요! "…심판의 복도에 들어온 자여."',
+    flavor: [
+      '* 황금 기사 인형: "…심판의 복도에 들어온 자여."',
+      '* 황금 갑옷에서 묵직한 빛이 흘러나와요.',
+      '* 창끝이 조용히 반짝입니다.',
+    ],
+    turnMsg: '* 황금 기사 인형이 창과 방패로 길을 밀어냅니다!',
+    talk: ['…심판의 복도에 들어온 자여.', '방패는…무적.', '창은…묵직.'],
+    acts: [
+      { id: 'bow', name: '예의 갖춰 인사하기', flag: 'bow', desc: '정중하게 허리를 숙여 인사해요.',
+        text: ['* 정중하게 허리를 숙여 인사했어요.', '* 황금 기사 인형: "…예를 갖췄군. (창을 살짝 내렸어요)"'] },
+      { id: 'polish', name: '갑옷 닦아 주기', flag: 'polish', desc: '황금 갑옷을 반짝반짝 닦아 줘요.',
+        text: ['* 황금 기사 인형의 갑옷을 반짝반짝 닦아 주었어요.', '* 갑옷이 눈부시게 빛나자 기사 인형이 뿌듯해해요.'] },
+      { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
+        text: ['* 황금 기사 인형 — ATK 5 / DEF 3', '* 심판의 복도를 지키는 황금 기사 인형. 예의를 갖추면 마음을 열어요.'] },
+    ],
+    spareFlags: ['bow', 'polish'], spareHint: '예의를 갖춰 인사하고 갑옷을 닦아 주세요',
+    spareText: ['* 황금 기사 인형: "…고마워. 심판의 복도는 그대의 것이다." 하며 창을 비켰어요.', '* 호의의 선물로 G +10 를 받았어요.'],
+    killText: ['* 황금 기사 인형이 조용히 부서져 금빛 가루가 흩날렸어요…'],
+    patterns: [{ id: 'knight_spear', dur: 7.0, box: { w: 200, h: 100 } }],
+  },
+
   // ── 중간보스: 대방어 ───────────────────────────────────────
   defender: {
     id: 'defender', name: '대방어', short: '대방어', sprite: 'defender',
@@ -260,7 +481,9 @@ export const ENEMIES = {
   bee_final: {
     id: 'bee_final', name: 'Bee', short: 'Bee', sprite: 'bee_final',
     hp: 999, atk: 6, def: 4, exp: 0, gold: 0, boss: true, final: true, noKill: true, cycle: true, bgm: 'boss_bee',
-    spareFlags: [],
+    // ?v=4 — 자비를 쉽게 열어 주지 않는다: 대화·진정·존중·칭찬 4단계 ACT 를 모두 해 보고
+    // 누적 ACT 6회 이상 + 4종 스킬을 2바퀴(8턴 이상) 버텨야 비로소 MERCY → 자비 주기가 열린다.
+    spareFlags: ['talk', 'calm', 'respect', 'praise'], spareActs: 6, spareMinTurns: 8,
     intro: '* 왜 인간이 여기에 있지? 인간은 다죽어야해… 이제 마지막이야… [r]인간[/r]!',
     flavor: [
       '* Bee: "인간은 다죽어야해… 이제 마지막이야… [r]인간[/r]!"',
@@ -271,12 +494,25 @@ export const ENEMIES = {
     turnMsg: '* Bee가 꼬리 독침을 번쩍이며 달려듭니다!',
     talk: ['인간은 다죽어야해…', '이제 마지막이야…', '인간!', '왜 인간이 여기에 있지?'],
     acts: [
-      { id: 'talk', name: '대화하기', desc: '"왜 그렇게 화가 났어요?" 하고 물어요.',
+      { id: 'talk', name: '대화하기', flag: 'talk', desc: '"왜 그렇게 화가 났어요?" 하고 물어요.',
         text: ['* "왜 그렇게 화가 났어요? 무슨 일이 있었어요?"', '* Bee: "…인간이 우리 집을 다 망가뜨렸어. 난… 마지막이라고 생각했어."'] },
-      { id: 'praise', name: '칭찬하기', desc: 'Bee의 날개와 독침을 칭찬해요.',
+      { id: 'calm', name: '진정시키기', flag: 'calm', desc: '"일단 숨을 고르세요." 하고 차분히 말해요.',
+        text: ['* "일단 숨을 고르세요. 이야기는 그다음에 들어 줄게요."', '* Bee: "…숨을… 고르라고? 흥, 쉽게 달래려 하지 마." (날갯짓이 조금 느려졌어요)'] },
+      { id: 'respect', name: '존중 보여주기', flag: 'respect', desc: 'Bee의 집과 마음을 존중한다고 말해요.',
+        text: ['* "Bee의 집과 마음을 존중해요. 당신이 지켜 온 곳이니까요."', '* Bee: "…우리 집을… 지켜 온 곳이라고? 그렇게 말해 주는 인간은 처음이야."'] },
+      { id: 'praise', name: '칭찬하기', flag: 'praise', desc: 'Bee의 날개와 독침을 칭찬해요.',
         text: ['* "독침도 선명하고, 날개도 정말 멋져요. 굉장한 벌이네요."', '* Bee: "…칭찬해도 안 속아! 근데… 조금 기분은 나아졌어."'] },
       { id: 'check', name: '조사하기', desc: '적의 능력치를 살펴봐요.',
-        text: ['* Bee — ATK 6 / DEF 4', '* 어떤 공격도 통하지 않아요. 자비(MERCY)로만 살려 줄 수 있어요!'] },
+        text: ['* Bee — ATK 6 / DEF 4', '* 어떤 공격도 통하지 않아요. 4종 스킬을 버티며 대화·진정·존중·칭찬을 쌓고(ACT 6회 이상 · 8턴 이상 버티기) 자비(MERCY)로만 살려 줄 수 있어요!'] },
+    ],
+    // 단계별 반응 대사 — 누적 ACT 와 버틴 턴이 쌓일수록 Bee 의 태도가 조금씩 바뀐다
+    mercyStages: [
+      { acts: 1, turns: 0, line: '* Bee: "…시끄러워. 인간은 다 죽어야 해."' },
+      { acts: 2, turns: 1, line: '* Bee의 날개가 잠깐 멈칫했어요. "…뭐, 뭐라고?"' },
+      { acts: 3, turns: 2, line: '* Bee: "…인간이 우리 집을 망가뜨렸어. 근데 너는… 조금 다르구나?"' },
+      { acts: 4, turns: 3, line: '* Bee: "…아직 믿지 않아. 네가 버틸 수 있는지 지켜보겠어."' },
+      { acts: 5, turns: 5, line: '* Bee의 독침 끝이 가늘게 떨리고 있어요. "…정말… 다를 수 있어?"' },
+      { acts: 6, turns: 7, line: '* Bee의 분노가 눈 녹듯 풀려 가고 있어요… "…조금만… 더 들려줘."' },
     ],
     spareText: ['인간 헉헉 역시 넌 강하구나 헉 헉 그래 너가 날이겼다 이제 지나가라'],
     killText: ['* Bee는 쓰러지지 않아요…'],
@@ -326,7 +562,7 @@ export const ENEMIES = {
   queen_bee: {
     id: 'queen_bee', name: '여왕 Bee', short: '여왕 Bee', sprite: 'queen_bee',
     hp: 130, atk: 4, def: 1, exp: 120, gold: 100, boss: true, cycle: true, extra: 1, bgm: 'extra_boss',
-    spareFlags: ['crown', 'honey'],
+    spareFlags: ['crown', 'honey'], spareActs: 4, spareMinTurns: 5,
     intro: '* 여왕 Bee: "건방진 인간… 감히 내 벌레 왕국 앞에 서다니. 내 왕관 앞에 무릎을 꿇어라!"',
     introLines: [
       '* 여왕 Bee: "건방진 인간… 감히 내 벌레 왕국 앞에 서다니. 내 왕관 앞에 무릎을 꿇어라!"',
@@ -366,7 +602,7 @@ export const ENEMIES = {
   bee_god: {
     id: 'bee_god', name: 'BEE game의 신', short: 'BEE game의 신', sprite: 'bee_god',
     hp: 190, atk: 5, def: 2, exp: 200, gold: 160, boss: true, cycle: true, extra: 2, bgm: 'boss_god',
-    spareFlags: ['pray', 'awe'],
+    spareFlags: ['pray', 'awe'], spareActs: 5, spareMinTurns: 5,
     intro: '* BEE game의 신: "잘 왔다, 도전자여. …하지만 나는 BEE game의 신. 내 심판은 자비롭지 않다."',
     introLines: [
       '* BEE game의 신: "잘 왔다, 도전자여. …하지만 나는 BEE game의 신. 내 심판은 자비롭지 않다."',
@@ -405,7 +641,7 @@ export const ENEMIES = {
   infinity_bee: {
     id: 'infinity_bee', name: '인피니티 + Bee', short: '인피니티 + Bee', sprite: 'infinity_bee',
     hp: 250, atk: 6, def: 3, exp: 300, gold: 250, boss: true, cycle: true, extra: 3, bgm: 'infinity',
-    spareFlags: ['talk', 'infinity'],
+    spareFlags: ['talk', 'infinity'], spareActs: 6, spareMinTurns: 6,
     intro: '* 인피니티 + Bee: "∞ …무한히, 영원히, 끝없이. 네 도전은 여기서 끝이다."',
     introLines: [
       '* 인피니티 + Bee: "∞ …무한히, 영원히, 끝없이. 네 도전은 여기서 끝이다."',
@@ -441,6 +677,9 @@ export const ENEMIES = {
 };
 export const ENEMY_IDS = Object.keys(ENEMIES);
 export const MOB1_IDS = ['frog', 'fly', 'icegoblin', 'firegoblin'];
+// ?v=4 신규 일반 몬스터 8종 (총 일반 몬스터 12종)
+export const NEW_MOB_IDS = ['crystal_snail', 'mushroom_goblin', 'rock_golem', 'star_slime', 'ghost_lantern', 'thunder_bat', 'wind_fox', 'gold_knight'];
+export const ALL_MOB_IDS = [...MOB1_IDS, ...NEW_MOB_IDS];
 
 // 도전 단계 (EXTRA) 3단계 — 본편 엔딩을 클리어하면 1단계부터 차례로 해금된다.
 export const EXTRA_STAGES = [
@@ -453,9 +692,15 @@ export const EXTRA_CHAMPION_FLAG = 'extra_champion';
 
 // 구역별 랜덤 조우 풀 (가중치)
 export const ZONE_ENCOUNTERS = {
-  honey_corridor: [{ id: 'frog', w: 5 }, { id: 'fly', w: 5 }],
-  vigilance_hall: [{ id: 'icegoblin', w: 4 }, { id: 'firegoblin', w: 4 }, { id: 'frog', w: 2 }, { id: 'fly', w: 2 }],
+  flower_field: [{ id: 'frog', w: 4 }, { id: 'rock_golem', w: 3 }, { id: 'mushroom_goblin', w: 3 }],
+  honey_corridor: [{ id: 'frog', w: 4 }, { id: 'fly', w: 4 }, { id: 'crystal_snail', w: 3 }, { id: 'star_slime', w: 3 }, { id: 'ghost_lantern', w: 2 }],
+  vigilance_hall: [{ id: 'icegoblin', w: 3 }, { id: 'firegoblin', w: 3 }, { id: 'thunder_bat', w: 3 }, { id: 'wind_fox', w: 3 }, { id: 'frog', w: 2 }, { id: 'fly', w: 2 }],
+  throne: [{ id: 'gold_knight', w: 4 }],
 };
+
+// ?v=4 — 맵 위를 돌아다니는 몬스터 심볼 수 (고요한 지하 마을은 안전 구역 → 0)
+export const ROAMER_COUNTS = { flower_field: 5, honey_corridor: 9, hive_village: 0, vigilance_hall: 9, throne: 5 };
+export const SAFE_ZONES = ['hive_village'];
 
 // 전투 화면 레이아웃 (가상 320x240)
 export const BOX = { x: 20, y: 114, w: 280, h: 88 };
@@ -463,10 +708,12 @@ export const DODGE_CY = 166;
 export const CMD_Y = 208;
 export const CMD_H = 26;
 
-// 조우 연출 상수
-export const ENC_MIN_DIST = 110;      // 전투 후 최소 이동 거리
-export const ENC_STEP = 190;          // 이 거리를 지날 때마다 조우 확률 판정
-export const ENC_CHANCE = 0.16;
+// 조우 연출 상수 — ?v=4: 넓어진 맵에서도 걸어 다니면 금방 몬스터를 만나도록 주기를 대폭 단축
+// (v3: 190px마다 16% → ‘*’ 타일 위에서만 기대 1188px ≈ 14.5초, 실질적으로 거의 안 나옴)
+// (v4: 72px마다 34% → ‘*’ 서식지 위에서 기대 약 212px ≈ 2.6초 + 서식지 횡단 배치 + 맵 위 로머 심볼)
+export const ENC_MIN_DIST = 48;      // 전투 후 최소 이동 거리(px)
+export const ENC_STEP = 72;          // 이 거리를 지날 때마다 조우 확률 판정(px)
+export const ENC_CHANCE = 0.34;
 
 // 루트 표기 (HUD/메뉴 공용)
 export const ROUTE_LABEL = {

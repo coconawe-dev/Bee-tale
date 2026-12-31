@@ -1,8 +1,8 @@
 // Bee-tale 전투 상태 머신 (순수 모듈 — 렌더/오디오 없이 동작, Node 테스트 가능)
 import {
   ENEMIES, ITEMS, HEART_SPEED, HEART_R, INVULN_TIME, DODGE_CY, EXP_TABLE, statsForLv, statsForChar, charFor, BOX,
-} from './config.js?v=3';
-import { PATTERNS, NON_HAZARD, advanceTimed, timedExpired } from './patterns.js?v=3';
+} from './config.js?v=4';
+import { PATTERNS, NON_HAZARD, advanceTimed, timedExpired } from './patterns.js?v=4';
 
 export const COMMANDS = ['fight', 'act', 'item', 'mercy'];
 
@@ -56,6 +56,8 @@ export function createBattle(player, enemyId, opts = {}) {
     dodge: null,
     events: [],
     lastReward: null,
+    // ?v=4 버프 아이템 효과 (전투 중 N턴 유지) — turns 0 이면 효과 없음
+    buff: { atk: 0, def: 0, speed: 1, invuln: 0, turns: 0 },
     talkLine: null,
     _lastPattern: null,
     _spareAnnounced: false,
@@ -160,9 +162,17 @@ export function battleConfirmSub(b) {
 }
 
 // ── ACT ───────────────────────────────────────────────────
+export function actCount(b) {
+  return Object.values(b.acted || {}).reduce((s, n) => s + n, 0);
+}
+
+// 자비 가능 조건: spareFlags(ACT 플래그) + 누적 ACT 횟수(spareActs) + 버틴 적 턴 수(spareMinTurns)
 export function updateSpareable(b) {
   if (b.enemy.unsaveable) { b.spareable = false; return; }
-  b.spareable = b.enemy.spareFlags.every((f) => !!b.actFlags[f]);
+  const flagsOk = b.enemy.spareFlags.every((f) => !!b.actFlags[f]);
+  const actsOk = actCount(b) >= (b.enemy.spareActs || 0);
+  const turnsOk = (b.turn || 0) >= (b.enemy.spareMinTurns || 0);
+  b.spareable = flagsOk && actsOk && turnsOk;
 }
 
 export function battleAct(b, actId) {
@@ -175,6 +185,19 @@ export function battleAct(b, actId) {
   updateSpareable(b);
   emit(b, 'act', { id: actId });
   const lines = [...act.text];
+  // ?v=4 단계별 반응 대사 (mercyStages: 누적 ACT·버틴 턴이 쌓이면 단계별로 반응이 바뀜)
+  const stages = b.enemy.mercyStages;
+  if (stages) {
+    if (b._stageShown === undefined) b._stageShown = 0;
+    const totalActs = actCount(b);
+    while (b._stageShown < stages.length) {
+      const st = stages[b._stageShown];
+      if (totalActs >= st.acts && (b.turn || 0) >= (st.turns || 0)) {
+        if (st.line && !lines.includes(st.line)) lines.push(st.line);
+        b._stageShown++;
+      } else break;
+    }
+  }
   if (b.spareable && !b._spareAnnounced) {
     b._spareAnnounced = true;
     lines.push(`* ${b.enemy.short}의 이름이 노랗게 빛나요! (MERCY → 자비 주기 가능)`);
@@ -183,6 +206,36 @@ export function battleAct(b, actId) {
 }
 
 // ── ITEM ──────────────────────────────────────────────────
+// 버프 아이템 효과를 전투 상태에 반영 (같은 종류는 더 센 값으로 덮어쓰고, 지속 턴은 더 긴 쪽)
+export function applyBuff(b, buff) {
+  if (!buff) return;
+  if (!b.buff || b.buff.turns <= 0) b.buff = { atk: 0, def: 0, speed: 1, invuln: 0, turns: 0 };
+  b.buff.atk = Math.max(b.buff.atk, buff.atk || 0);
+  b.buff.def = Math.max(b.buff.def, buff.def || 0);
+  b.buff.speed = Math.max(b.buff.speed, buff.speed || 1);
+  b.buff.invuln = Math.max(b.buff.invuln, buff.invuln || 0);
+  b.buff.turns = Math.max(b.buff.turns, buff.turns || 1);
+}
+
+// 탄막 한 번이 끝날 때마다 버프 지속 턴 -1, 0이 되면 해제
+export function tickBuff(b) {
+  if (!b.buff || b.buff.turns <= 0) return;
+  b.buff.turns -= 1;
+  if (b.buff.turns <= 0) {
+    b.buff = { atk: 0, def: 0, speed: 1, invuln: 0, turns: 0 };
+    emit(b, 'buff_end');
+  }
+}
+
+export function buffDesc(buff) {
+  const parts = [];
+  if (buff.atk) parts.push(`ATK +${buff.atk}`);
+  if (buff.def) parts.push(`DEF +${buff.def}`);
+  if (buff.speed && buff.speed !== 1) parts.push(`하트 속도 ×${buff.speed}`);
+  if (buff.invuln) parts.push(`무적 시간 +${buff.invuln}초`);
+  return `${buff.turns || 3}턴 동안 ${parts.join(' · ')}!`;
+}
+
 export function battleUseItem(b, itemId) {
   const it = ITEMS[itemId];
   if (!it) return;
@@ -192,11 +245,18 @@ export function battleUseItem(b, itemId) {
   b.player.items[itemId] = cnt - 1;
   if (b.player.items[itemId] <= 0) delete b.player.items[itemId];
   const before = b.player.hp;
-  const healAmt = Math.max(1, Math.round(it.heal * (b.player.heal || 1)));
-  b.player.hp = Math.min(b.player.maxHp, b.player.hp + healAmt);
-  const healed = b.player.hp - before;
-  emit(b, 'heal', { itemId, healed });
-  setMsgs(b, [`* ${it.name}을(를) 사용했어요. HP를 ${healed} 회복했어요!`], 'enemy_turn');
+  let healed = 0;
+  if (it.heal) {
+    const healAmt = Math.max(1, Math.round(it.heal * (b.player.heal || 1)));
+    b.player.hp = Math.min(b.player.maxHp, b.player.hp + healAmt);
+    healed = b.player.hp - before;
+  }
+  if (it.buff) applyBuff(b, it.buff);
+  emit(b, it.buff ? 'buff' : 'heal', { itemId, healed });
+  let msg = `* ${it.name}을(를) 사용했어요.`;
+  if (it.heal) msg += ` HP를 ${healed} 회복했어요!`;
+  if (it.buff) msg += ` ${buffDesc(it.buff)}`;
+  setMsgs(b, [msg], 'enemy_turn');
 }
 
 // ── MERCY ─────────────────────────────────────────────────
@@ -247,7 +307,7 @@ export function aimQuality(pos) {
 }
 
 export function fightDamage(b, q) {
-  const base = b.player.atk * 2 + 6 - b.enemy.def;
+  const base = (b.player.atk + ((b.buff && b.buff.turns > 0) ? b.buff.atk : 0)) * 2 + 6 - b.enemy.def;
   let dmg = Math.max(1, Math.round(base * (0.55 + 1.25 * q)));
   const crit = q >= 0.9;
   if (crit) dmg = Math.round(dmg * 1.35);
@@ -334,11 +394,15 @@ export function enemyDamage(b) {
   // 캐릭터 고유 방어 (기사는 -1 → 더 아프고, 궁수는 +1 → 덜 아프다)
   const pdef = b.player.def || 0;
   if (pdef !== 0) dmg = Math.max(1, dmg - pdef);
+  // ?v=4 방어 버프 (이끼 방패약 · 수정 방울 · 수정 이슬차 · 황금 만병초)
+  const bdef = (b.buff && b.buff.turns > 0) ? (b.buff.def || 0) : 0;
+  if (bdef !== 0) dmg = Math.max(1, dmg - bdef);
   return dmg;
 }
 
 function queueEnemyTurn(b) {
   b.turn++;
+  updateSpareable(b);   // ?v=4 버틴 턴 수 조건(spareMinTurns) 반영
   const pat = pickPattern(b);
   const lines = [b.enemy.turnMsg];
   if (b._lastPattern && pat.id !== b._lastPattern) {
@@ -390,7 +454,8 @@ function bulletOut(bl, box) {
 export function hitPlayer(b, dmg) {
   const d = b.dodge;
   b.player.hp = Math.max(0, b.player.hp - dmg);
-  if (d) { d.invuln = b.player.invuln || INVULN_TIME; d.hitFlash = 0.3; d.hits++; }
+  const binv = (b.buff && b.buff.turns > 0) ? (b.buff.invuln || 0) : 0;
+  if (d) { d.invuln = (b.player.invuln || INVULN_TIME) + binv; d.hitFlash = 0.3; d.hits++; }
   emit(b, 'hurt', { dmg });
 }
 
@@ -406,7 +471,8 @@ export function battleStepDodge(b, dt, mv = { x: 0, y: 0 }) {
   let mx = mv.x || 0, my = mv.y || 0;
   const m = Math.hypot(mx, my);
   if (m > 1) { mx /= m; my /= m; }
-  const hs = HEART_SPEED * (b.player.speed || 1);
+  const bspeed = (b.buff && b.buff.turns > 0) ? (b.buff.speed || 1) : 1;
+  const hs = HEART_SPEED * (b.player.speed || 1) * bspeed;
   d.x = Math.max(d.box.x + d.r, Math.min(d.box.x + d.box.w - d.r, d.x + mx * hs * dt));
   d.y = Math.max(d.box.y + d.r, Math.min(d.box.y + d.box.h - d.r, d.y + my * hs * dt));
 
@@ -443,6 +509,7 @@ export function battleStepDodge(b, dt, mv = { x: 0, y: 0 }) {
     b.dodge = null;
     b.phase = 'menu'; b.subKind = null; b.subList = []; b.subIdx = 0;
     b.phaseT = 0;
+    tickBuff(b);   // 버프 아이템 지속 턴 -1 (탄막 한 번 끝날 때마다)
     emit(b, 'dodge_end');
     return { ended: true };
   }

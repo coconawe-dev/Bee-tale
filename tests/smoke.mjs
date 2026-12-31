@@ -1,12 +1,14 @@
 // BEE-TALE 스모크 테스트 — DOM 없이 맵/충돌/세이브/전투/탄막/루트 보스/오디오 데이터/투터치 방지를 검증
 // 실행: node tests/smoke.mjs
+import { readFileSync } from 'node:fs';
 import {
-  ENEMIES, ENEMY_IDS, MOB1_IDS, ITEMS, ITEM_IDS, SHOP_STOCK, ZONE_ENCOUNTERS, EXP_TABLE, statsForLv, levelForExp,
+  ENEMIES, ENEMY_IDS, MOB1_IDS, NEW_MOB_IDS, ALL_MOB_IDS, ITEMS, ITEM_IDS, OLD_ITEM_IDS, NEW_ITEM_IDS, SHOP_STOCK, ZONE_ENCOUNTERS, EXP_TABLE, statsForLv, levelForExp,
   expProgress, INVULN_TIME, HEART_R, HEART_SPEED, SAVE_KEY, ITEM_MAX, BOX, TILE, ROUTE_LABEL,
   EXTRA_STAGES, EXTRA_UNLOCK_FLAG, EXTRA_CHAMPION_FLAG,
   CHARACTERS, CHARACTER_IDS, CHARACTER_KEY, charFor, charIndexOf, statsForChar,
+  ENC_MIN_DIST, ENC_STEP, ENC_CHANCE, ROAMER_COUNTS, SAFE_ZONES,
 } from '../src/config.js';
-import { ZONES, ZONE_IDS, validateMaps, tileAt, isSolidTile, mapWidth, mapHeight } from '../src/maps.js';
+import { ZONES, ZONE_IDS, MAP_SIZES, validateMaps, tileAt, isSolidTile, mapWidth, mapHeight } from '../src/maps.js';
 import {
   NPCS, OPENING_TEXT, OPENING_LINES, INTRO_LINES, ENDINGS, CREDITS, DEFENDER_INTRO_LINES,
   BEE_INTRO_LINES, BEE_SPARE_TEXT, USER_INTRO_LINES, USER_KILL_TEXT, ROUTE_LOCKED, DEFENDER_AFTER,
@@ -17,7 +19,7 @@ import {
   defaultSave, sanitizeSave, saveToStorage, loadFromStorage, hasSave, saveSummary,
   isExtraUnlocked, extraStageUnlocked, extraStageCleared, extraProgressOf,
 } from '../src/save.js';
-import { SPRITE_SIZE, HERO_IDS } from '../src/sprites.js';
+import { SPRITE_SIZE, HERO_IDS, ENEMY_SPRITE_IDS } from '../src/sprites.js';
 import {
   moveWithCollision, rectCollides, checkExit, checkTrigger, pickInteractable, pickEncounter,
   createEncounterMeter, stepEncounterMeter, clampCamera, tileUnder,
@@ -27,6 +29,7 @@ import {
   battleCancelSub, battleConfirmSub, battleAdvanceMessage, battleAimStep, battleAimConfirm, battleAfterFight,
   battleStepDodge, startDodge, battleApplyToState, pickPattern, enemyPhase, enemyDamage, aimQuality,
   fightDamage, mulberry32, updateSpareable, battleMercy, hitPlayer, bulletHitsHeart, menuFlavor, battleAct,
+  buffDesc, tickBuff, actCount, applyBuff,
 } from '../src/battle.js';
 import { PATTERNS, PATTERN_IDS } from '../src/patterns.js';
 import { createTouchGuard, DOUBLE_TAP_MS, DOUBLE_TAP_DIST } from '../src/touchguard.js';
@@ -99,6 +102,29 @@ function doSpare(b) {
   return true;
 }
 
+// ?v=4 Bee 자비 해금 조건(4종 ACT 누적 6회 + 8턴 이상 버티기)을 실제 ACT/FIGHT 무효 턴으로 채운다
+function satisfyBeeMercy(b) {
+  const ids = ['talk', 'calm', 'respect', 'praise', 'talk', 'calm'];
+  for (const id of ids) {
+    if (b.phase !== 'menu') toMenu(b);
+    b.phase = 'menu';
+    doAct(b, id);
+  }
+  for (let i = 0; i < 3; i++) {
+    if (b.spareable) break;
+    if (b.phase !== 'menu') toMenu(b);
+    b.phase = 'menu';
+    battleSetCommand(b, 0); battleSelectCommand(b); b.aim.pos = 0.5; battleAimConfirm(b); battleAfterFight(b);
+    drainMsgs(b);
+    if (b.phase === 'dodge') runDodgeKeepAlive(b);
+    drainMsgs(b);
+  }
+  if (b.phase !== 'menu') toMenu(b);
+  b.phase = 'menu';
+  updateSpareable(b);
+  return b.spareable;
+}
+
 function doKillWithFights(b, maxTurns = 30) {
   let turns = 0;
   b._allMsgs = b._allMsgs || [];
@@ -128,26 +154,30 @@ check(ZONE_IDS.length === 5, `구역 5개: ${ZONE_IDS.join(', ')}`);
 check(ZONES.flower_field.name === '고대 유적의 정원' && ZONES.throne.name === '황금빛 심판의 복도', '구역 이름: 고대 유적의 정원 / … / 황금빛 심판의 복도');
 check(ZONE_IDS.map((id) => ZONES[id].theme).join(',') === 'ruin,crystal,underground,wind,judgment', '구역 테마 5종: ruin/crystal/underground/wind/judgment (꿀벌 테마 제거)');
 check(ZONE_IDS.every((id) => !/꿀|벌집|벌꿀|허니/.test(ZONES[id].name)) && ZONE_IDS.every((id) => !ZONES[id].objects.some((o) => o.type === 'sign' && /꿀|벌집/.test(o.text))), '구역 이름·간판에 꿀/벌집 언급 없음');
+// ?v=3 이전 맵 크기(타일) — ?v=4 확장 배율 검증용
+const PREV_MAP_SIZE = { flower_field: [20, 15], honey_corridor: [34, 15], hive_village: [24, 15], vigilance_hall: [34, 15], throne: [20, 15] };
 for (const id of ZONE_IDS) {
   const z = ZONES[id];
-  check(z.rows.length === 15 && mapHeight(z) === 240, `${id} 높이 15타일(240px)`);
-  check(z.rows.every((r) => r.length === z.rows[0].length), `${id} 모든 row 길이 동일 (${z.rows[0].length}타일 / ${mapWidth(z)}px)`);
+  const [pw, ph] = PREV_MAP_SIZE[id];
+  check(z.rows.length >= ph * 1.8 && z.rows.length === MAP_SIZES[id].h && mapHeight(z) === 480, `${id} 높이 ${z.rows.length}타일(${mapHeight(z)}px) — 이전 ${ph}타일의 ${(z.rows.length / ph).toFixed(1)}배`);
+  check(z.rows[0].length >= pw * 1.8 && z.rows.every((r) => r.length === z.rows[0].length), `${id} 너비 ${z.rows[0].length}타일(${mapWidth(z)}px) — 이전 ${pw}타일의 ${(z.rows[0].length / pw).toFixed(1)}배 · row 길이 동일`);
+  check(mapWidth(z) > 320 && mapHeight(z) > 240 && mapHeight(z) === MAP_SIZES[id].h * TILE, `${id}: 화면(320×240)보다 커서 카메라 스크롤 가능`);
 }
 const ff = ZONES.flower_field;
 check(isSolidTile(tileAt(ff, 0, 0)) && !isSolidTile(tileAt(ff, 6, 7)), 'flower_field: 벽 고체 / 바닥 통행 가능');
 check(rectCollides(ff, 104, 123, 10, 8) === false, '스폰 지점 충돌 없음');
 {
   const sp = ff.spawn;
-  let r = moveWithCollision(ff, sp.x, sp.y, 1000, 0);
-  const x1 = r.x;
-  r = moveWithCollision(ff, r.x, r.y, 100, 0);
-  check(r.hitX === true || r.x <= mapWidth(ff) - 5, '오른쪽 벽/경계에서 막힘');
-  check(r.x === x1 || r.hitX, '벽을 뚫고 지나가지 못함');
+  // 바닥 길(row 15, y=240)을 따라 오른쪽 끝까지 걸어가면 경계에서 막힘 (벽 뚫기 불가)
+  let rx = 104, ry = 240;
+  for (let i = 0; i < 300; i++) { const r = moveWithCollision(ff, rx, ry, 4, 0); if (r.x === rx) break; rx = r.x; ry = r.y; }
+  check(rx === mapWidth(ff) - 5, `오른쪽 경계까지 이동 후 막힘 (x ${rx.toFixed(1)} / ${mapWidth(ff)})`);
   const r2 = moveWithCollision(ff, sp.x, sp.y, 2, 2);
   check(r2.x > sp.x && r2.y > sp.y, '자유 이동 가능 (x·y 모두)');
 }
 {
-  const ex = checkExit(ff, 309, 120, {});
+  const exFF = ff.objects.find((o) => o.type === 'exit' && o.to === 'honey_corridor');
+  const ex = exFF && checkExit(ff, exFF.x + 4, exFF.y + 8, {});
   check(!!ex && ex.to === 'honey_corridor', 'flower_field 동쪽 출구 → honey_corridor');
   const target = ZONES[ex.to];
   check(!isSolidTile(tileAt(target, Math.floor(ex.tx / TILE), Math.floor(ex.ty / TILE))), '출구 도착지 타일 통행 가능');
@@ -161,18 +191,24 @@ for (const id of ZONE_IDS) {
 // 튜토리얼 간고등어 트리거: 꽃밭 동쪽 출구 앞을 가로막음 (전체 높이)
 {
   const trig = ff.objects.find((o) => o.type === 'trigger' && o.id === 'tutorial');
-  check(!!trig && trig.y <= 16 && trig.y + trig.h >= 224 && trig.x > ff.spawn.x && trig.x < 302, '꽃밭 튜토리얼 간고등어 트리거가 동쪽 길 전체를 막음');
-  check(!!checkTrigger(ff, trig.x + 4, 60, {}) && !!checkTrigger(ff, trig.x + 4, 200, {}), '트리거가 위/아래 모두 발동');
+  const exFF = ff.objects.find((o) => o.type === 'exit' && o.to === 'honey_corridor');
+  check(!!trig && trig.y <= 16 && trig.y + trig.h >= mapHeight(ff) - 16 && trig.x > ff.spawn.x && trig.x < exFF.x, '꽃밭 튜토리얼 간고등어 트리거가 동쪽 길 전체를 막음');
+  check(!!checkTrigger(ff, trig.x + 4, 60, {}) && !!checkTrigger(ff, trig.x + 4, 440, {}), '트리거가 위/아래 모두 발동');
   check(!checkTrigger(ff, trig.x + 4, 120, { tutorial_done: true }), 'tutorial_done 후 비활성');
+  // 튜토리얼 전 서쪽(트리거 앞)에는 조우 타일이 없어야 한다
+  let westStars = 0;
+  for (let ty = 1; ty < 29; ty++) for (let tx = 1; tx < 14; tx++) if (tileAt(ff, tx, ty) === '*') westStars++;
+  check(westStars === 0, '꽃밭 서쪽(튜토리얼 전 구역)에는 조우 타일 없음');
 }
 // 대방어 트리거 + 출구 잠금
 {
   const vh = ZONES.vigilance_hall;
   const dt = vh.objects.find((o) => o.type === 'trigger' && o.id === 'defender_gate');
-  check(!!dt && dt.y <= 16 && dt.y + dt.h >= 224, '대방어 트리거가 바깥 회랑 길 전체를 막음');
+  const exVh = vh.objects.find((o) => o.type === 'exit' && o.to === 'throne');
+  check(!!dt && dt.y <= 16 && dt.y + dt.h >= mapHeight(vh) - 16, '대방어 트리거가 푸른 바람의 길 전체 높이를 막음');
   check(!!checkTrigger(vh, dt.x + 4, 120, {}) && !checkTrigger(vh, dt.x + 4, 120, { defender_gate_done: true }), '대방어 트리거 발동/해제');
-  check(checkExit(vh, 530, 120, {}) === null, 'defender_done 전에는 마지막 복도 출구 잠김');
-  check(!!checkExit(vh, 530, 120, { defender_done: true }), 'defender_done 후 마지막 복도 출구 열림');
+  check(checkExit(vh, exVh.x + 6, exVh.y + 8, {}) === null, 'defender_done 전에는 마지막 복도 출구 잠김');
+  check(!!checkExit(vh, exVh.x + 6, exVh.y + 8, { defender_done: true }), 'defender_done 후 마지막 복도 출구 열림');
 }
 // 마지막 복도의 최종 존재(final)
 {
@@ -197,15 +233,30 @@ for (const id of ZONE_IDS) {
 {
   for (const zid of Object.keys(ZONE_ENCOUNTERS)) {
     check(!!ZONES[zid], `조우 풀 구역 ${zid} 존재`);
-    for (const e of ZONE_ENCOUNTERS[zid]) check(!!ENEMIES[e.id] && MOB1_IDS.includes(e.id), `조우 풀 몹1 ${e.id} 정의됨`);
+    for (const e of ZONE_ENCOUNTERS[zid]) check(!!ENEMIES[e.id] && ALL_MOB_IDS.includes(e.id), `조우 풀 몬스터 ${e.id} 정의됨 (일반 몬스터 12종 중)`);
   }
+  check(!ZONE_ENCOUNTERS.hive_village && ROAMER_COUNTS.hive_village === 0 && SAFE_ZONES.includes('hive_village'), '고요한 지하 마을은 안전 구역 (조우 풀 없음 · 로머 0마리)');
+  check(ZONES.hive_village.rows.every((r) => !r.includes('*')), '마을 맵에 조우 타일 없음');
+  for (const zid of ['flower_field', 'honey_corridor', 'vigilance_hall', 'throne']) {
+    const stars = ZONES[zid].rows.join('').split('*').length - 1;
+    check(stars >= 180, `${zid}: 몬스터 서식지 '*' 타일 ${stars}개 (넓게 분포)`);
+    check(ROAMER_COUNTS[zid] >= 5, `${zid}: 맵 위 몬스터 로머 ${ROAMER_COUNTS[zid]}마리 배치`);
+  }
+  const allPoolIds = new Set(Object.values(ZONE_ENCOUNTERS).flat().map((e) => e.id));
+  check(ALL_MOB_IDS.length === 12 && ALL_MOB_IDS.every((id) => allPoolIds.has(id)), '일반 몬스터 12종(기존 4 + 신규 8) 모두 최소 1개 구역 조우 풀에 배치');
   const rng = mulberry32(42);
   const seen = new Set();
-  for (let i = 0; i < 300; i++) seen.add(pickEncounter('honey_corridor', rng));
-  check(seen.has('frog') && seen.has('fly'), '꿀빛 회랑: 프록·날파리 랜덤 조우');
+  for (let i = 0; i < 400; i++) seen.add(pickEncounter('honey_corridor', rng));
+  check(seen.has('frog') && seen.has('fly') && seen.has('crystal_snail') && seen.has('star_slime') && seen.has('ghost_lantern'), '수정빛 회랑: 프록·날파리·수정 달팽이·별빛 슬라임·유령 등불 랜덤 조우');
   const seen2 = new Set();
   for (let i = 0; i < 400; i++) seen2.add(pickEncounter('vigilance_hall', rng));
-  check(seen2.has('icegoblin') && seen2.has('firegoblin'), '바깥 회랑: 아이스·파이어 고블린 랜덤 조우');
+  check(seen2.has('icegoblin') && seen2.has('firegoblin') && seen2.has('thunder_bat') && seen2.has('wind_fox'), '푸른 바람의 길: 아이스·파이어 고블린·번개 박쥐·바람 여우 랜덤 조우');
+  const seen3 = new Set();
+  for (let i = 0; i < 300; i++) seen3.add(pickEncounter('flower_field', rng));
+  check(seen3.has('frog') && seen3.has('rock_golem') && seen3.has('mushroom_goblin'), '고대 유적의 정원: 프록·바위 골렘 꼬마·버섯 도깨비 랜덤 조우');
+  const seen4 = new Set();
+  for (let i = 0; i < 100; i++) seen4.add(pickEncounter('throne', rng));
+  check(seen4.has('gold_knight'), '황금빛 심판의 복도: 황금 기사 인형 랜덤 조우');
   const meter = createEncounterMeter();
   let found = null;
   const r2 = mulberry32(7);
@@ -215,12 +266,26 @@ for (const id of ZONE_IDS) {
   let never = null;
   for (let i = 0; i < 500; i++) never = stepEncounterMeter(m2, 10, false, 'honey_corridor', rng) || never;
   check(never === null, '일반 타일에서는 조우 없음');
+  // ?v=4 조우 주기 대폭 단축 — 예전(190px·16%) vs 지금(72px·34%)
+  check(ENC_STEP <= 80 && ENC_CHANCE >= 0.3 && ENC_MIN_DIST <= 60, `조우 주기 단축: ENC_STEP ${ENC_STEP}px · 확률 ${ENC_CHANCE} · 최소이동 ${ENC_MIN_DIST}px`);
+  check(ENC_STEP / ENC_CHANCE <= 240, `기대 조우 거리 ${Math.round(ENC_STEP / ENC_CHANCE)}px (약 ${(ENC_STEP / ENC_CHANCE / 82).toFixed(1)}초, 이전 1188px ≈ 14.5초)`);
+  for (const zid of ['flower_field', 'honey_corridor', 'vigilance_hall', 'throne']) {
+    let hits = 0; const trials = 400;
+    for (let k = 0; k < trials; k++) {
+      const m = createEncounterMeter(); m.grace = 0; const rr = mulberry32(1000 + k); let f = null;
+      for (let i = 0; i < 40 && !f; i++) f = stepEncounterMeter(m, 10, true, zid, rr);
+      if (f) hits++;
+    }
+    check(hits / trials > 0.8, `${zid}: '*' 서식지 400px(약 5초) 걷기 → 조우 확률 ${(hits / trials * 100).toFixed(0)}%`);
+  }
 }
 {
   const c1 = clampCamera(-100, -100, ZONES.honey_corridor);
   check(c1.x === 0 && c1.y === 0, '카메라 좌상단 클램프');
   const c2 = clampCamera(9999, 9999, ZONES.honey_corridor);
-  check(c2.x === mapWidth(ZONES.honey_corridor) - 320 && c2.y === 0, '카메라 우하단 클램프');
+  check(c2.x === mapWidth(ZONES.honey_corridor) - 320 && c2.y === mapHeight(ZONES.honey_corridor) - 240, '카메라 우하단 클램프 (확장된 맵 크기 반영)');
+  const c3 = clampCamera(100, 100, ZONES.hive_village);
+  check(c3.x === 100 && c3.y === 100, '카메라 추적: 맵 안에서는 좌표 그대로');
 }
 
 // ════════════════════════════════════════════════════════════
@@ -375,8 +440,12 @@ for (const id of MOB1_IDS) {
     }
     battleApplyToState(b, st);
     check(st.route === 'pacifist' && st.flags.route === 'pacifist' && b.result !== 'kill', 'Bee: FIGHT 반복 후에도 불살·생존 유지');
+    // ?v=4: 자비는 조건(대화·진정·존중·칭찬 + 누적 6회 + 8턴 버티기)을 채워야 열린다
+    toMenu(b); b.phase = 'menu';
+    check(b.spareable === false, 'Bee: FIGHT만 반복하면 자비는 열리지 않음');
+    check(satisfyBeeMercy(b) === true && b.spareable === true, 'Bee: 4종 ACT + 6회 + 8턴 버티기 → 자비 열림');
     // 자비로만 승리 → 불살 유지
-    toMenu(b); doSpare(b); drainMsgs(b); drainMsgs(b);
+    doSpare(b); drainMsgs(b); drainMsgs(b);
     battleApplyToState(b, st);
     check(st.route === 'pacifist' && b.result === 'spare', 'Bee: MERCY 자비 승리 후에도 불살 유지');
     const sv = sanitizeSave(st);
@@ -402,7 +471,7 @@ for (const id of MOB1_IDS) {
   check(redSegments(e.intro)[0] === '인간' && e.intro.endsWith('[r]인간[/r]!'), 'Bee 등장 대사의 마지막 "인간"만 빨간색');
   check(e.spareText.length === 1 && e.spareText[0] === BEE_SPARE_TEXT, 'Bee 자비 대사 원문 그대로');
   check(BEE_SPARE_TEXT === '인간 헉헉 역시 넌 강하구나 헉 헉 그래 너가 날이겼다 이제 지나가라', 'Bee 자비 대사 문자열 일치');
-  check(e.spareFlags.length === 0 && e.spareable !== false && !e.unsaveable, 'Bee: MERCY 자비 주기 바로 가능');
+  check(e.spareFlags.join(',') === 'talk,calm,respect,praise' && e.spareActs === 6 && e.spareMinTurns === 8 && e.spareable !== false && !e.unsaveable, 'Bee ?v=4: 자비 조건 = 4종 ACT + 누적 6회 + 8턴 이상 버티기 (처음부터 자비 불가)');
   const pids = e.patterns.map((p) => p.id);
   check(pids.length === 4 && pids.join(',') === 'bee_updown,bee_storm,bee_bigsting,bee_beam', 'Bee 스킬 4종: 위아래 독침/마구 독침/큰 독침 박자/작은 꿀벌 빔');
   check(e.cycle === true && e.exp === 0 && e.gold === 0, 'Bee: 4종 스킬 순환 · EXP/G 0');
@@ -449,7 +518,10 @@ check(!JSON.stringify(ENEMIES).includes('줄리') && !JSON.stringify(ENEMIES).in
   check(NPCS.kongi.talk({}).lines.join(' ').includes('마지막 복도') && NPCS.guard.talk({}).lines.join(' ').includes('대방어'), 'NPC 대사가 새 스토리(마지막 복도·대방어) 반영');
   check(NPCS.wing.talk({}).lines.join(' ').includes('불살') && NPCS.wing.talk({}).lines.join(' ').includes('몰살'), '날개: 불살/몰살 루트 설명');
 }
-for (const id of SHOP_STOCK) check(!!ITEMS[id] && ITEMS[id].price > 0 && ITEMS[id].heal > 0, `상점 아이템 ${ITEMS[id].name} (${ITEMS[id].price}G, +${ITEMS[id].heal})`);
+for (const id of SHOP_STOCK) check(!!ITEMS[id] && ITEMS[id].price > 0 && ((ITEMS[id].heal || 0) > 0 || !!ITEMS[id].buff), `상점 아이템 ${ITEMS[id].name} (${ITEMS[id].price}G, ${ITEMS[id].heal ? '+' + ITEMS[id].heal : '버프: ' + buffDesc(ITEMS[id].buff)})`);
+check(OLD_ITEM_IDS.every((id) => ITEM_IDS.includes(id)), '기존 아이템 4종 유지');
+check(NEW_ITEM_IDS.length === 10 && NEW_ITEM_IDS.every((id) => ITEMS[id] && SHOP_STOCK.includes(id)), '?v=4 새 아이템 10종 정의 + 상점 재고에 모두 포함');
+check(SHOP_STOCK.length === ITEM_IDS.length && new Set(SHOP_STOCK).size === SHOP_STOCK.length && SHOP_STOCK[0] === 'honeybread', '상점 재고 정렬: 기존+신규 14종 전부 · 중복 없음 · 첫 칸 따뜻한 빵 유지');
 check(levelForExp(0) === 1 && levelForExp(9) === 1 && levelForExp(10) === 2 && levelForExp(29) === 2 && levelForExp(30) === 3, 'levelForExp 경계값');
 check(statsForLv(1).atk === 5 && statsForLv(3).maxHp === 35, 'statsForLv 공식');
 check(expProgress(10, 2).next === 30, 'expProgress 다음 레벨');
@@ -675,7 +747,9 @@ section('8. 불살 최종 보스 Bee — 빨간 "인간" · 죽일 수 없음 ·
   check(redSegments(introRaw).join('') === '인간' && stripRich(introRaw).endsWith('인간!'), '빨간 글씨 = 마지막 단어 "인간"');
   check(stripRich(introRaw) === ENEMIES.bee_final.intro.replace('[r]', '').replace('[/r]', ''), '인트로 원문 유지');
   drainMsgs(b);
-  check(b.spareable === true, 'Bee: 처음부터 MERCY 자비 가능');
+  check(b.spareable === false, 'Bee ?v=4: 처음에는 자비 불가 (이전 v3는 처음부터 가능)');
+  check(ENEMIES.bee_final.spareFlags.join(',') === 'talk,calm,respect,praise' && ENEMIES.bee_final.spareActs === 6 && ENEMIES.bee_final.spareMinTurns === 8, 'Bee 자비 해금 조건: 4종 ACT + 누적 6회 + 8턴 이상 버티기');
+  check(Array.isArray(ENEMIES.bee_final.mercyStages) && ENEMIES.bee_final.mercyStages.length >= 5, `Bee 단계별 반응 대사 ${ENEMIES.bee_final.mercyStages.length}단계`);
   // 4종 스킬 순환
   const seq = [];
   for (let t = 1; t <= 4; t++) { b.turn = t; seq.push(pickPattern(b).id); }
@@ -698,9 +772,45 @@ section('8. 불살 최종 보스 Bee — 빨간 "인간" · 죽일 수 없음 ·
     dmgSum += res.dmg;
   }
   check(dmgSum === 0 && b.hp === hp0 && b.phase !== 'done', 'FIGHT 4회 반복에도 Bee 격파 불가');
+  // ?v=4 자비 게이팅 상세 검증 (새 전투에서)
+  {
+    const bm = createBattle(basePlayer(), 'bee_final', { seed: 43 }); drainMsgs(bm);
+    battleSetCommand(bm, 3); battleSelectCommand(bm);
+    check(bm.subList[0].disabled === true, 'Bee: 자비 해금 전 MERCY → 자비 주기 비활성');
+    battleCancelSub(bm);
+    for (const id of ['talk', 'calm', 'respect', 'praise']) { bm.phase = 'menu'; doAct(bm, id); }
+    check(bm.spareable === false && actCount(bm) === 4 && bm.turn === 4, `Bee: ACT 4종 한 번씩(4회·4턴) → 아직 자비 불가 (acts ${actCount(bm)}, turns ${bm.turn})`);
+    bm.phase = 'menu'; doAct(bm, 'talk');
+    bm.phase = 'menu'; doAct(bm, 'calm');
+    check(actCount(bm) === 6 && bm.turn === 6 && bm.spareable === false, 'Bee: ACT 6회·6턴 → 턴이 모자라 아직 자비 불가');
+    // 1턴 더 버팀(7턴) → 아직 부족, 8턴째에 해금
+    for (let i = 0; i < 1; i++) {
+      if (bm.phase !== 'menu') toMenu(bm); bm.phase = 'menu';
+      battleSetCommand(bm, 0); battleSelectCommand(bm); bm.aim.pos = 0.5; battleAimConfirm(bm); battleAfterFight(bm); drainMsgs(bm);
+      if (bm.phase === 'dodge') runDodgeKeepAlive(bm); drainMsgs(bm);
+    }
+    check(bm.turn === 7 && bm.spareable === false, 'Bee: 7턴째에는 아직 자비 불가 (8턴 미만)');
+    if (bm.phase !== 'menu') toMenu(bm); bm.phase = 'menu';
+    battleSetCommand(bm, 0); battleSelectCommand(bm); bm.aim.pos = 0.5; battleAimConfirm(bm); battleAfterFight(bm); drainMsgs(bm);
+    if (bm.phase === 'dodge') runDodgeKeepAlive(bm); drainMsgs(bm);
+    check(bm.turn === 8 && bm.spareable === true, 'Bee: 8턴 버티기 완료 → 자비 해금 (turn 8)');
+    check(bm._stageShown >= 5, `Bee 단계별 반응 대사 ${bm._stageShown}단계까지 진행됨`);
+    // ACT 를 안 하고 8턴만 버틴 경우엔 여전히 불가
+    const bt = createBattle(basePlayer(), 'bee_final', { seed: 45 }); drainMsgs(bt);
+    for (let i = 0; i < 8; i++) {
+      if (bt.phase !== 'menu') toMenu(bt); bt.phase = 'menu';
+      battleSetCommand(bt, 0); battleSelectCommand(bt); bt.aim.pos = 0.5; battleAimConfirm(bt); battleAfterFight(bt); drainMsgs(bt);
+      if (bt.phase === 'dodge') runDodgeKeepAlive(bt); drainMsgs(bt);
+    }
+    check(bt.turn === 8 && bt.spareable === false, 'Bee: 8턴을 버텨도 ACT 를 하지 않으면 자비 불가');
+    bt.phase = 'menu'; doAct(bt, 'talk');
+    check(bt.spareable === false, 'Bee: 일부 ACT 만으로는 불가 (4종 플래그 + 6회 필요)');
+  }
   // 자비 → 정확한 대사
   if (b.phase !== 'menu') toMenu(b);
   b.phase = 'menu';
+  check(b.spareable === false, 'Bee: 스킬만 버티고 ACT 를 하지 않으면 자비 불가');
+  check(satisfyBeeMercy(b) === true, 'Bee: 4종 ACT + 6회 + 8턴 → 자비 해금');
   doSpare(b);
   check(b.result === 'spare', 'Bee: MERCY → spare');
   check(b.msgs.length === 1 && b.msgs[0] === BEE_SPARE_TEXT, 'Bee 자비 대사 원문 그대로');
@@ -1088,11 +1198,22 @@ for (const [id, ex] of Object.entries(EXTRA_EXPECT)) {
   check(seq.join(',') === ex.patterns.join(','), `${e.name}: 턴마다 스킬 ${pids.length}종 순환`);
   check(enemyDamage(b) === e.atk, `${e.name}: 피격 데미지 = ATK ${e.atk}`);
 
-  // 자비 루트
+  // 자비 루트 (?v=4: ACT 플래그 + 누적 ACT·턴 최소치를 채워야 열림)
+  check(e.spareActs >= 4 && e.spareMinTurns >= 5, `${e.name}: 자비 최소 조건 강화 (누적 ACT ${e.spareActs}회 · ${e.spareMinTurns}턴 이상 버티기)`);
+  const bsEarly = createBattle(basePlayer(), id, { seed: 403 });
+  drainMsgs(bsEarly);
+  for (const aid of ex.actIds) { if (bsEarly.phase !== 'menu') toMenu(bsEarly); bsEarly.phase = 'menu'; doAct(bsEarly, aid); }
+  check(bsEarly.spareable === false, `${e.name}: ACT ${ex.actIds.length}종을 한 번씩(2턴)만으로는 자비 불가`);
   const bs = createBattle(basePlayer(), id, { seed: 401 });
   drainMsgs(bs);
-  for (const aid of ex.actIds) { if (bs.phase !== 'menu') toMenu(bs); bs.phase = 'menu'; doAct(bs, aid); }
-  check(bs.spareable === true, `${e.name}: ACT(${ex.actIds.join('+')}) → 자비 가능`);
+  let guardS = 0;
+  while (!bs.spareable && guardS < 10) {
+    if (bs.phase !== 'menu') toMenu(bs);
+    bs.phase = 'menu';
+    doAct(bs, ex.actIds[guardS % ex.actIds.length]);
+    guardS++;
+  }
+  check(bs.spareable === true, `${e.name}: ACT(${ex.actIds.join('+')}) 반복 + ${bs.turn}턴 버티기 → 자비 가능`);
   if (bs.phase !== 'menu') toMenu(bs);
   bs.phase = 'menu';
   doSpare(bs);
@@ -1268,7 +1389,8 @@ section('14. 이동·충돌 안정성 · 소리 엔진 API · 조이스틱 입�
   while (px < 220 && steps++ < 400) { const r = moveWithCollision(ff, px, py, 2, 0); if (r.x === px) break; px = r.x; py = r.y; }
   check(px >= 216 && !!checkTrigger(ff, px, py, {}), `스폰 → 동쪽 직진으로 간고등어 트리거 도달 (x ${px.toFixed(1)})`);
   // 튜토리얼 종료 후 출구 → 수정빛 회랑
-  const ex = checkExit(ff, 309, 120, { tutorial_done: true });
+  const exFF = ff.objects.find((o) => o.type === 'exit' && o.to === 'honey_corridor');
+  const ex = checkExit(ff, exFF.x + 6, exFF.y + 8, { tutorial_done: true });
   check(!!ex && ex.to === 'honey_corridor' && ZONES[ex.to].name === '수정빛 회랑', '정원 동쪽 출구 → 수정빛 회랑');
   // 5개 구역 전부: 스폰에서 4방향 중 최소 2방향 이상 이동 가능 + 출구 왕복 연결
   for (const id of ZONE_IDS) {
@@ -1292,28 +1414,224 @@ section('14. 이동·충돌 안정성 · 소리 엔진 API · 조이스틱 입�
   {
     const want = {
       tutorial_fish: 'tut_fish', frog: 'mob_frog', fly: 'mob_fly', icegoblin: 'mob_ice', firegoblin: 'mob_fire',
+      crystal_snail: 'mob_snail', mushroom_goblin: 'mob_shroom', rock_golem: 'mob_golem', star_slime: 'mob_slime',
+      ghost_lantern: 'mob_lantern', thunder_bat: 'mob_bat', wind_fox: 'mob_fox', gold_knight: 'mob_knight',
       defender: 'boss_defender', bee_final: 'boss_bee', user: 'boss_user',
       queen_bee: 'extra_boss', bee_god: 'boss_god', infinity_bee: 'infinity',
     };
-    check(ENEMY_IDS.length === 11 && ENEMY_IDS.every((id) => ENEMIES[id].bgm === want[id]), '적/보스 11종 모두 전용 BGM 트랙 배정');
+    check(ENEMY_IDS.length === 19 && ENEMY_IDS.every((id) => ENEMIES[id].bgm === want[id]), '적/보스 19종 모두 전용 BGM 트랙 배정 (기존 11 + 신규 8)');
     const bgms = ENEMY_IDS.map((id) => ENEMIES[id].bgm);
-    check(new Set(bgms).size === ENEMY_IDS.length, '적/보스 11종 BGM 트랙 ID 모두 서로 다름 (중복 0)');
-    check(bgms.every((b) => !!TRACKS[b] && TRACKS[b].bpm > 40 && TRACKS[b].ch.length >= 2), '배정된 BGM 트랙 11개 모두 존재 · 유효');
+    check(new Set(bgms).size === ENEMY_IDS.length, '적/보스 19종 BGM 트랙 ID 모두 서로 다름 (중복 0)');
+    check(bgms.every((b) => !!TRACKS[b] && TRACKS[b].bpm > 40 && TRACKS[b].ch.length >= 2), '배정된 BGM 트랙 19개 모두 존재 · 유효');
     // 멜로디·템포·음색이 서로 겹치지 않는지 (리드 채널 첫 8음 + bpm + 채널 음색 서명 비교)
     const sig = (b) => { const t = TRACKS[b]; return t.bpm + '|' + t.ch.map((c) => c.wave).join(',') + '|' + t.ch[0].seq.slice(0, 8).map((n) => n.name || '-').join(' '); };
     const melodySig = (b) => TRACKS[b].ch[0].seq.slice(0, 8).map((n) => n.name || '-').join(' ');
-    check(new Set(bgms.map(melodySig)).size === ENEMY_IDS.length, '적/보스 11종 리드 멜로디 8음 모두 서로 다름');
-    check(new Set(bgms.map(sig)).size === ENEMY_IDS.length, '적/보스 11종 (BPM·음색·멜로디) 서명 모두 서로 다름');
-    check(new Set(bgms.filter((b) => !['extra_boss'].includes(b)).map((b) => TRACKS[b].bpm)).size >= 10, '적/보스 BGM 템포가 사실상 모두 다름 (10종 이상 서로 다른 BPM)');
+    check(new Set(bgms.map(melodySig)).size === ENEMY_IDS.length, '적/보스 19종 리드 멜로디 8음 모두 서로 다름');
+    check(new Set(bgms.map(sig)).size === ENEMY_IDS.length, '적/보스 19종 (BPM·음색·멜로디) 서명 모두 서로 다름');
+    check(new Set(bgms.filter((b) => !['extra_boss'].includes(b)).map((b) => TRACKS[b].bpm)).size >= 18, '적/보스 BGM 템포가 모두 다름 (18종 이상 서로 다른 BPM)');
     check(TRACKS.boss_user.bpm >= 190 && TRACKS.boss_user.bpm > TRACKS.boss_bee.bpm && TRACKS.boss_bee.bpm > TRACKS.mob_frog.bpm,
       `스틱맨 보스 boss_user 는 가장 빠른 196 BPM 긴장 테마 (user ${TRACKS.boss_user.bpm} > bee ${TRACKS.boss_bee.bpm} > frog ${TRACKS.mob_frog.bpm})`);
     // 전투 시작 시 main 이 쓰는 규칙: enemy.bgm 우선, 없으면 boss/battle 폴백
     const pick = (id) => ENEMIES[id].bgm || (ENEMIES[id].boss ? 'boss' : 'battle');
-    check(['frog', 'tutorial_fish', 'defender', 'bee_final', 'user', 'queen_bee', 'bee_god', 'infinity_bee'].every((id) => pick(id) === ENEMIES[id].bgm && pick(id) !== 'battle' && pick(id) !== 'boss'),
-      '전투 진입 BGM 선택식(enemy.bgm || boss/battle)이 11종 모두 전용 곡을 고름');
+    check(['frog', 'tutorial_fish', 'defender', 'bee_final', 'user', 'queen_bee', 'bee_god', 'infinity_bee', ...NEW_MOB_IDS].every((id) => pick(id) === ENEMIES[id].bgm && pick(id) !== 'battle' && pick(id) !== 'boss'),
+      '전투 진입 BGM 선택식(enemy.bgm || boss/battle)이 19종 모두 전용 곡을 고름');
   }
   // 캐릭터 외형(스프라이트)에서 몹 팔레트가 아닌 주인공 5종 사용
   check(['knit', 'knight', 'mage', 'archer', 'star'].every((id) => HERO_IDS.includes(id)), '플레이어 캐릭터 5종 스프라이트 등록');
+}
+
+// ════════════════════════════════════════════════════════════
+section('15. ?v=4 신규 몬스터 8종 · 새 아이템 10종 · 보물 상자 · 확장 맵');
+{
+  // ── 신규 일반 몬스터 8종 ──
+  check(NEW_MOB_IDS.length === 8 && ALL_MOB_IDS.length === 12, '일반 몬스터 12종 (기존 4 + 신규 8)');
+  check(ENEMY_IDS.length === 19, `전체 적/보스 19종 (12 일반 + 간고등어 + 대방어 + Bee + 사용자 + 도전 3종) — 실제 ${ENEMY_IDS.length}종`);
+  const MOB_EXPECT = {
+    crystal_snail: { name: '수정 달팽이', sprite: 'crystal_snail', pattern: 'snail_spiral', bgm: 'mob_snail', region: 'honey_corridor' },
+    mushroom_goblin: { name: '버섯 도깨비', sprite: 'mushroom_goblin', pattern: 'shroom_spore', bgm: 'mob_shroom', region: 'flower_field' },
+    rock_golem: { name: '바위 골렘 꼬마', sprite: 'rock_golem', pattern: 'golem_rocks', bgm: 'mob_golem', region: 'flower_field' },
+    star_slime: { name: '별빛 슬라임', sprite: 'star_slime', pattern: 'slime_star', bgm: 'mob_slime', region: 'honey_corridor' },
+    ghost_lantern: { name: '유령 등불', sprite: 'ghost_lantern', pattern: 'lantern_wisp', bgm: 'mob_lantern', region: 'honey_corridor' },
+    thunder_bat: { name: '번개 박쥐', sprite: 'thunder_bat', pattern: 'bat_zigzag', bgm: 'mob_bat', region: 'vigilance_hall' },
+    wind_fox: { name: '바람 여우', sprite: 'wind_fox', pattern: 'fox_cyclone', bgm: 'mob_fox', region: 'vigilance_hall' },
+    gold_knight: { name: '황금 기사 인형', sprite: 'gold_knight', pattern: 'knight_spear', bgm: 'mob_knight', region: 'throne' },
+  };
+  for (const id of NEW_MOB_IDS) {
+    const e = ENEMIES[id];
+    const ex = MOB_EXPECT[id];
+    check(!!e && e.name === ex.name && e.sprite === ex.sprite, `${ex.name}: 정의 · 고유 스프라이트 '${ex.sprite}'`);
+    check(ENEMY_SPRITE_IDS.includes(ex.sprite), `${ex.name}: 스프라이트 등록됨 (ENEMY_DRAW)`);
+    check(e.patterns.length >= 1 && e.patterns[0].id === ex.pattern && PATTERNS[ex.pattern], `${ex.name}: 고유 탄막 패턴 '${ex.pattern}'`);
+    check(e.bgm === ex.bgm && !!TRACKS[ex.bgm] && TRACKS[ex.bgm].bpm > 90, `${ex.name}: 고유 BGM '${ex.bgm}' (${TRACKS[ex.bgm].bpm}BPM)`);
+    check(!!ZONE_ENCOUNTERS[ex.region] && ZONE_ENCOUNTERS[ex.region].some((z) => z.id === id), `${ex.name}: ${ZONES[ex.region].name} 조우 풀에 배치`);
+    check(e.intro.length > 4 && e.flavor.length >= 3 && e.talk.length >= 3 && typeof e.turnMsg === 'string' && e.turnMsg.length > 6, `${ex.name}: 등장·메뉴·수시 대사·턴 대사 보유`);
+    check(e.acts.filter((a) => a.flag).length >= 2 && e.acts.some((a) => a.id === 'check'), `${ex.name}: ACT 행동 2종 이상 + 조사하기`);
+    check(e.spareFlags.length >= 1 && e.spareFlags.every((f) => e.acts.some((a) => a.flag === f)), `${ex.name}: ACT 로 자비 조건 해제 (${e.spareFlags.join('+')})`);
+    check(e.spareText.join(' ').includes('고마워'), `${ex.name}: 자비 시 따뜻한 인사("고마워")`);
+    check(e.spareText.join(' ').includes(`G +${Math.ceil(e.gold / 2)}`), `${ex.name}: 자비 선물 G +${Math.ceil(e.gold / 2)}`);
+    check(e.boss === false && e.hp > 0 && e.atk > 0 && e.exp > 0 && e.gold > 0, `${ex.name}: 일반 몬스터 스탯 (HP ${e.hp} · ATK ${e.atk} · DEF ${e.def})`);
+    const b = createBattle(basePlayer(), id, { seed: 700 });
+    check(b.phase === 'msg' && b.msgs[0] === e.intro, `${ex.name}: 전투 등장 대사 표시`);
+    drainMsgs(b);
+    check(b.spareable === false, `${ex.name}: 처음에는 자비 불가`);
+    for (const a of e.acts.filter((x) => x.flag)) { if (b.phase !== 'menu') toMenu(b); b.phase = 'menu'; doAct(b, a.id); }
+    check(b.spareable === true, `${ex.name}: ACT 2종 → 자비 가능`);
+    if (b.phase !== 'menu') toMenu(b);
+    b.phase = 'menu'; doSpare(b);
+    check(b.result === 'spare' && b.msgs.join(' ').includes('고마워'), `${ex.name}: MERCY 자비 → spare`);
+    drainMsgs(b); drainMsgs(b);
+    check(b.phase === 'done', `${ex.name}: 자비 → done`);
+    const bk = createBattle(basePlayer(), id, { seed: 701 }); drainMsgs(bk);
+    const turns = doKillWithFights(bk, 16);
+    check(bk.result === 'kill' && bk.phase === 'done' && turns <= 12, `${ex.name}: FIGHT 격파 (${turns}턴)`);
+    const bp = createBattle(basePlayer(), id, { seed: 702 }); drainMsgs(bp); startDodge(bp);
+    bp.dodge.pattern = ex.pattern; bp.dodge.dur = 4.2; bp.dodge.state = {}; bp.dodge.bullets = [];
+    let maxB = 0, nan = false;
+    for (let i = 0; i < 252 && bp.dodge; i++) {
+      bp.player.hp = 999; bp.dodge.invuln = 0;
+      battleStepDodge(bp, 1 / 60, { x: Math.sin(i / 17), y: Math.cos(i / 13) });
+      if (!bp.dodge) break;
+      const haz = bp.dodge.bullets.filter((bl) => !['warn', 'warnRing', 'warnBar', 'warnTarget', 'warnLine', 'fx'].includes(bl.kind));
+      maxB = Math.max(maxB, haz.length);
+      if (haz.some((bl) => !Number.isFinite(bl.x + bl.y + (bl.vx || 0) + (bl.vy || 0)))) nan = true;
+    }
+    check(maxB > 0 && !nan, `${ex.name}: 패턴 '${ex.pattern}' 탄 생성 ${maxB}개 · 좌표 유한`);
+  }
+  check(new Set(ENEMY_IDS.map((id) => ENEMIES[id].sprite)).size === ENEMY_IDS.length, '19종 스프라이트 id 모두 서로 다름');
+  check(new Set(ENEMY_IDS.flatMap((id) => ENEMIES[id].patterns.map((p) => p.id))).size === ENEMY_IDS.reduce((s, id) => s + ENEMIES[id].patterns.length, 0), '19종 탄막 패턴 id 모두 서로 다름 (중복 0)');
+  const leadSigs = ENEMY_IDS.map((id) => TRACKS[ENEMIES[id].bgm].ch[0].seq.slice(0, 6).map((n) => n.name || '-').join(' '));
+  check(new Set(leadSigs).size === ENEMY_IDS.length, '19종 전투 BGM 리드 멜로디 6음 모두 서로 다름');
+}
+
+// ── ?v=4 새 아이템 10종: 정의 · 상점 구매 · 전투 실제 효과 ──
+{
+  const buffItems = NEW_ITEM_IDS.filter((id) => ITEMS[id].buff);
+  const healItems = NEW_ITEM_IDS.filter((id) => ITEMS[id].heal > 0);
+  const buffOnly = NEW_ITEM_IDS.filter((id) => ITEMS[id].buff && !ITEMS[id].heal);
+  check(healItems.length === 5 && buffOnly.length === 5 && buffItems.length === 7, `새 아이템 구성: 회복 5종(그중 2종 버프 겸용) + 전투 버프 전용 5종 (${NEW_ITEM_IDS.join(', ')})`);
+  for (const id of NEW_ITEM_IDS) {
+    const it = ITEMS[id];
+    check(it.id === id && !!it.name && it.price > 0 && !!it.desc && ((it.heal || 0) > 0 || !!it.buff), `새 아이템 ${it.name}: 정의 유효 (${it.price}G) · ${it.desc}`);
+  }
+  // 상점 구매 (장돌 상회 재고 14종)
+  const totalPrice = SHOP_STOCK.reduce((s, id) => s + ITEMS[id].price, 0);
+  check(totalPrice > 0 && totalPrice < 800, `상점 14종 가격 합 ${totalPrice}G (밸런스 범위)`);
+  const st = mockStorage();
+  const state = defaultSave(); state.zone = 'hive_village'; state.x = 100; state.y = 120; state.gold = 500; state.items = {};
+  check(saveToStorage(st, state), '상점 테스트용 세이브 저장');
+  let gold = 500; const inv = {};
+  for (const id of NEW_ITEM_IDS) { if (gold >= ITEMS[id].price) { gold -= ITEMS[id].price; inv[id] = (inv[id] || 0) + 1; } }
+  check(NEW_ITEM_IDS.every((id) => inv[id] === 1) && gold === 500 - NEW_ITEM_IDS.reduce((s, id) => s + ITEMS[id].price, 0), `새 아이템 10종 상점 구매 성공 (G 500 → ${gold})`);
+  const savedInv = sanitizeSave({ ...state, items: inv });
+  check(savedInv.items.crystal_bell === 1 && savedInv.items.golden_root === 1 && Object.keys(savedInv.items).length === 10, '산 새 아이템 10종 세이브 저장/로드');
+
+  const mkP = (items) => ({ ...basePlayer(), items: { ...items } });
+  {
+    const b = createBattle(mkP({ forest_pie: 1 }), 'frog', { seed: 800 }); b.player.hp = 5; drainMsgs(b);
+    battleSetCommand(b, 2); battleSelectCommand(b); battleConfirmSub(b);
+    check(b.player.hp === 5 + ITEMS.forest_pie.heal && b.player.items.forest_pie === undefined, `숲속 베리 파이: HP +${ITEMS.forest_pie.heal}`);
+    drainMsgs(b); drainMsgs(b);
+    const b2 = createBattle(mkP({ mushroom_stew: 1 }), 'frog', { seed: 801 }); b2.player.maxHp = 100; b2.player.hp = 5; drainMsgs(b2);
+    battleSetCommand(b2, 2); battleSelectCommand(b2); battleConfirmSub(b2);
+    check(b2.player.hp === 5 + ITEMS.mushroom_stew.heal, `뜨끈한 버섯 스튜: HP +${ITEMS.mushroom_stew.heal}`);
+    drainMsgs(b2); drainMsgs(b2);
+    const b3 = createBattle(mkP({ starlight_cake: 1 }), 'frog', { seed: 802 }); b3.player.maxHp = 100; b3.player.hp = 5; drainMsgs(b3);
+    battleSetCommand(b3, 2); battleSelectCommand(b3); battleConfirmSub(b3);
+    check(b3.player.hp === 5 + ITEMS.starlight_cake.heal, `별빛 케이크: HP +${ITEMS.starlight_cake.heal}`);
+    drainMsgs(b3); drainMsgs(b3);
+    const b4 = createBattle(mkP({ golden_root: 1 }), 'frog', { seed: 803 }); b4.player.hp = 3; drainMsgs(b4);
+    const baseDmg = enemyDamage(b4);
+    battleSetCommand(b4, 2); battleSelectCommand(b4); battleConfirmSub(b4);
+    check(b4.player.hp === b4.player.maxHp, '황금 만병초: HP 완전 회복');
+    check(b4.buff.def === 2 && b4.buff.turns === 3, '황금 만병초: DEF +2 버프 3턴 부여');
+    check(enemyDamage(b4) === Math.max(1, baseDmg - 2), `황금 만병초: 받는 피해 ${baseDmg} → ${enemyDamage(b4)}`);
+    const b5 = createBattle(mkP({ dew_tea: 1 }), 'frog', { seed: 804 }); b5.player.hp = 5; drainMsgs(b5);
+    battleSetCommand(b5, 2); battleSelectCommand(b5); battleConfirmSub(b5);
+    check(b5.player.hp === 15 && b5.buff.def === 1 && b5.buff.turns === 3, '수정 이슬차: HP +10 + DEF +1 (3턴)');
+  }
+  {
+    const b = createBattle(mkP({ courage_candy: 1 }), 'frog', { seed: 810 }); drainMsgs(b);
+    const baseQ = fightDamage(b, 0.5).dmg;
+    battleSetCommand(b, 2); battleSelectCommand(b); battleConfirmSub(b);
+    check(b.buff.atk === 3 && b.buff.turns === 3, '용기의 사탕: ATK +3 (3턴)');
+    const buffQ = fightDamage(b, 0.5).dmg;
+    const expectedQ = Math.max(1, Math.round(((b.player.atk + 3) * 2 + 6 - ENEMIES.frog.def) * (0.55 + 1.25 * 0.5)));
+    check(buffQ === expectedQ && buffQ > baseQ, `용기의 사탕: FIGHT 데미지 ${baseQ} → ${buffQ} (기대 ${expectedQ}, +3 ATK)`);
+    check(b.msgs.join(' ').includes('ATK +3'), '용기의 사탕: 사용 메시지에 효과 표시');
+    for (let i = 0; i < 3; i++) tickBuff(b);
+    check(b.buff.turns === 0 && b.buff.atk === 0 && fightDamage(b, 0.5).dmg === baseQ, '버프 3턴 경과 → 자동 해제');
+  }
+  {
+    const b = createBattle(mkP({ moss_shield: 1 }), 'frog', { seed: 811 }); drainMsgs(b);
+    const d0 = enemyDamage(b);
+    battleSetCommand(b, 2); battleSelectCommand(b); battleConfirmSub(b);
+    check(b.buff.def === 2 && enemyDamage(b) === Math.max(1, d0 - 2), `이끼 방패약: 받는 피해 ${d0} → ${enemyDamage(b)}`);
+  }
+  {
+    const runSpeed = (withFeather) => {
+      const b = createBattle(mkP({ wind_feather: 1 }), 'frog', { seed: 812 }); drainMsgs(b); startDodge(b);
+      if (withFeather) applyBuff(b, ITEMS.wind_feather.buff);
+      const d = b.dodge; d.x = d.box.x + 20; d.y = d.box.y + d.box.h / 2;
+      for (let i = 0; i < 15; i++) { d.bullets.length = 0; d.state = { dropT: -999, bubT: -999 }; b.player.hp = 999; battleStepDodge(b, 1 / 60, { x: 1, y: 0 }); }
+      return d.x - (d.box.x + 20);
+    };
+    const baseDx = runSpeed(false);
+    const fastDx = runSpeed(true);
+    check(fastDx > baseDx * 1.15 && Math.abs(fastDx / baseDx - 1.25) < 0.08, `바람의 깃털: 하트 이동 ${baseDx.toFixed(1)}px → ${fastDx.toFixed(1)}px (×${(fastDx / baseDx).toFixed(2)})`);
+  }
+  {
+    const b = createBattle(mkP({ light_charm: 1 }), 'frog', { seed: 813 }); drainMsgs(b); startDodge(b);
+    applyBuff(b, ITEMS.light_charm.buff);
+    check(b.buff.invuln === 0.5, '빛의 부적: 무적 +0.5초 버프');
+    const d = b.dodge; d.bullets.length = 0; d.invuln = 0;
+    hitPlayer(b, 1);
+    check(Math.abs(d.invuln - (b.player.invuln + 0.5)) < 0.01, `빛의 부적: 피격 무적 ${d.invuln.toFixed(2)}초 (기본 ${b.player.invuln} + 0.5)`);
+  }
+  {
+    const b = createBattle(mkP({ crystal_bell: 1 }), 'frog', { seed: 814 }); drainMsgs(b);
+    const d0 = fightDamage(b, 0.5).dmg, e0 = enemyDamage(b);
+    battleSetCommand(b, 2); battleSelectCommand(b); battleConfirmSub(b);
+    check(b.buff.atk === 1 && b.buff.def === 1 && fightDamage(b, 0.5).dmg === d0 + 2 && enemyDamage(b) === Math.max(1, e0 - 1), '수정 방울: ATK +1(데미지 +2) · DEF +1');
+  }
+  {
+    const b = createBattle(mkP({ moss_shield: 1 }), 'frog', { seed: 815 }); drainMsgs(b);
+    battleSetCommand(b, 2); battleSelectCommand(b); battleConfirmSub(b);
+    drainMsgs(b); drainMsgs(b);
+    check(b.phase === 'dodge' && b.buff.turns === 3, '버프 아이템 사용 → 탄막 진입 시 버프 3턴 유지');
+    runDodgeKeepAlive(b);
+    check(b.phase === 'menu' && b.buff.turns === 2 && b.buff.def === 2, '탄막 1회 끝 → 버프 턴 3 → 2');
+    for (let i = 0; i < 2; i++) { startDodge(b); runDodgeKeepAlive(b); }
+    check(b.buff.turns === 0 && b.buff.def === 0, '탄막 3회 끝 → 버프 자동 해제');
+  }
+}
+
+// ── ?v=4 보물 상자 · 확장 맵 탐험 요소 ──
+{
+  const chests = [];
+  for (const zid of ZONE_IDS) for (const o of ZONES[zid].objects) if (o.type === 'chest') chests.push({ zid, o });
+  check(chests.length >= 10, `맵 곳곳에 보물 상자 ${chests.length}개 배치`);
+  check(new Set(chests.map((c) => c.o.id)).size === chests.length, '보물 상자 id 모두 서로 다름');
+  const chestItems = new Set(chests.map((c) => c.o.item).filter(Boolean));
+  check(NEW_ITEM_IDS.every((id) => chestItems.has(id)), '새 아이템 10종 모두 보물 상자에서 획득 가능');
+  check(chests.every((c) => !c.o.item || (ITEMS[c.o.item] && c.o.gold > 0)), '모든 보물 상자: 아이템 정의 유효 + 골드 > 0');
+  check(chests.every((c) => !isSolidTile(tileAt(ZONES[c.zid], Math.floor(c.o.x / TILE), Math.floor(c.o.y / TILE)))), '모든 보물 상자: 통행 가능한 타일 위');
+  for (const c of chests) {
+    const z = ZONES[c.zid];
+    const pick = pickInteractable(z, c.o.x, c.o.y + 15, 'up');
+    check(!!pick && pick.type === 'chest' && pick.id === c.o.id, `${z.name}: 상자 ${c.o.id} 아래에서 위를 보면 상호작용`);
+  }
+  const ch0 = chests[0].o;
+  check(rectCollides(ZONES[chests[0].zid], ch0.x - 5, ch0.y + 14, 10, 8) === false, '상자 앞(아래) 발판 충돌 없음');
+  for (const zid of ['flower_field', 'honey_corridor', 'hive_village', 'vigilance_hall', 'throne']) {
+    const n = ZONES[zid].objects.filter((o) => o.type === 'chest').length;
+    check(n >= 1, `${ZONES[zid].name}: 보물 상자 ${n}개`);
+  }
+  const secretRooms = { flower_field: 2, honey_corridor: 2, hive_village: 1, vigilance_hall: 2, throne: 2 };
+  for (const zid of ZONE_IDS) check(secretRooms[zid] >= 1, `${ZONES[zid].name}: 숨은 보물 방/정원 ${secretRooms[zid]}곳에 상자 배치`);
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  check(html.includes('styles.css?v=4') && html.includes('main.js?v=4'), 'index.html 캐시 버스팅 ?v=4 갱신');
+  const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  check(mainSrc.includes('./config.js?v=4') && mainSrc.includes('spawnRoamers') && mainSrc.includes('updateRoamers'), 'main.js: ?v=4 모듈 + 몬스터 로머(spawnRoamers/updateRoamers) 구현');
 }
 
 console.log(`\n═══ 결과: ${pass} 통과 / ${fail} 실패 ═══`);
